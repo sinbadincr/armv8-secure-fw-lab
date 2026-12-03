@@ -55,21 +55,41 @@ Design decisions for Part A:
 
 ### Part B: Secure Key Vault (current)
 
-The real secure stack, built the way a BSP team builds it: TF-A (BL1, BL2,
-BL31 at EL3) → OP-TEE (BL32, Secure EL1) → U-Boot (BL33) → Linux (Non-secure
-EL1), on QEMU `virt`. The order is: make the upstream stack run, read it with
-GDB, only then change it, and secure it last.
+**Product.** A secure platform for an ARMv8 device that gives Linux
+applications a hardware-backed signing service. The device key is generated
+and kept in the Secure world: an attacker with root on Linux can ask for
+signatures, but can never read the key. The device only boots firmware signed
+by the vendor.
 
-| # | Milestone | What it teaches | Done when |
-|---|-----------|-----------------|-----------|
-| B1 | Baseline: unmodified upstream stack boots, built in Docker | BL1→BL2→BL31→BL32/BL33 boot flow, FIP/BL images, OP-TEE SPD, Buildroot rootfs | Boots to a shell, `xtest` smoke set passes, boot-log test script, CI builds the stack |
-| B2 | Read the stack with GDB: boot flow and PSCI (`-smp 2`, `CPU_ON`) | TF-A runtime service framework, context management, warm boot; compare with the A4 dispatcher | SMC path documented in `docs/NOTES.md`, GDB script that traces it |
-| B3 | Custom SiP SMC service in BL31 + Linux driver | `DECLARE_RT_SVC`, SMCCC function IDs and `SMC_UNK`, a DT-probed driver calling `arm_smccc_smc()` | User-space test passes, unknown-ID test, `checkpatch.pl` clean |
-| B4 | Key Vault Trusted Application + client | GlobalPlatform TEE Internal Core API, secure storage, `libteec`; key generated inside the TEE, never exported | Sign in TEE → verify on host with `openssl`; threat model in `docs/THREAT_MODEL.md`; comparison with OP-TEE's PKCS#11 TA |
-| B5 | Trusted Board Boot | Chain of trust, X.509 certificates (`cert_create`), ROTPK, anti-rollback with NV counters | Tests for a valid image, a tampered image and a rolled-back image |
-| B6 | CI hardening | Build caching, QEMU tests in CI, boot logs as artifacts | Full test suite in CI, `make test REPEAT=10` for flaky checks |
+**Platform.** TF-A (BL1, BL2, BL31 at EL3) → OP-TEE (BL32, Secure EL1) →
+U-Boot (BL33) → Linux (Non-secure EL1). QEMU `virt` (Cortex-A53,
+`secure=on`) stands in for the board.
 
-How Part B is built (industry practice, kept small enough to learn from):
+**Requirements**
+
+| ID | Requirement |
+|----|-------------|
+| R1 | The full stack boots from pinned upstream sources, with a reproducible build |
+| R2 | A Linux application can sign data with the device key through a client library; the private key never leaves the Secure world |
+| R3 | The device key survives a reboot and is bound to the device |
+| R4 | Platform firmware offers vendor (SiP) services to Linux through a documented SMC ABI |
+| R5 | Only vendor-signed firmware boots; tampered or older images are rejected |
+| R6 | Every change is built and boot-tested automatically; releases ship with their images and test logs |
+
+**Releases**
+
+| # | Release | Deliverables | Acceptance criteria | Covers | Status |
+|---|---------|--------------|---------------------|--------|--------|
+| B1 | Platform bring-up | Unmodified upstream stack, Docker build environment, Buildroot rootfs, boot test | Boots to a shell; `xtest` smoke set passes; boot test script; CI builds the stack | R1 | Done |
+| B3 | Platform service API | SiP SMC service in BL31 (patch series), DT-probed Linux driver, SMC ABI document | User-space test passes; an unknown function ID returns `SMC_UNK`; `checkpatch.pl` clean | R4 | Next |
+| B4 | Key Vault MVP | Key Vault Trusted Application, client library and CLI, threat model | Data signed in the TEE verifies on the host with `openssl`; no command exports the key; the key survives a reboot; `docs/THREAT_MODEL.md`; design note comparing with OP-TEE's PKCS#11 TA | R2, R3 | Planned |
+| B5 | Secure boot | Trusted Board Boot with a certificate chain (`cert_create`), ROTPK, anti-rollback NV counters, test-key provisioning script | A valid image boots; a tampered image and a rolled-back image are rejected | R5 | Planned |
+| B6 | Release readiness | Full test suite in CI with build caching, boot logs as artifacts, tagged release with images | Full suite passes in CI; `make test REPEAT=10` passes; a tagged release builds from a clean checkout | R6 | Planned |
+
+Out of scope: real hardware (Part C), RPMB-backed storage, remote
+attestation, more than one key per device.
+
+Engineering practices:
 
 - **Pinned upstream versions** (no `master`), tracked as shallow git
   submodules under `third_party/`. Changes to upstream live as patch series in

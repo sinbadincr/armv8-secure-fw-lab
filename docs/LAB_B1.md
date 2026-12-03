@@ -465,4 +465,4 @@ Với `0x42200000`, Linux boot bình thường.
 
 - Mục `B1: lab answers` trong `docs/NOTES.md` có đáp án cho mọi câu hỏi và dự đoán của bước 8 (kể cả dự đoán sai, và vì sao sai).
 - Không còn file nào bị sửa: `git status` sạch, chỉ trừ `docs/NOTES.md`. `bsp/out/lab/` có thể xóa.
-- Bạn tự giải thích được (không nhìn tài liệu): boot flow ở KNOWLEDGE mục 2, bảng địa chỉ ở mục 4, và đường đi của một lệnh gọi TEE ở mục 3. Đây là nền cho B2 (trace PSCI bằng GDB) và B3 (thêm SMC service của bạn vào BL31).
+- Bạn tự giải thích được (không nhìn tài liệu): boot flow ở KNOWLEDGE mục 2, bảng địa chỉ ở mục 4, và đường đi của một lệnh gọi TEE ở mục 3. Đây là nền cho B3 (thêm SMC service của bạn vào BL31).

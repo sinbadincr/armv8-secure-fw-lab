@@ -153,7 +153,7 @@ Không ai cấu hình cho Linux biết OP-TEE nằm đâu. Linux tự biết nh�
 Nhờ vậy:
 - Linux không bao giờ dùng hai vùng nhớ đó làm RAM thường (trong `/proc/iomem` có một "lỗ" ở `0x4200_0000`).
 - Driver **`optee`** của Linux (`drivers/tee/optee/`) biết phải dùng lệnh `smc` để nói chuyện với OP-TEE. Nó tạo ra hai device: `/dev/tee0` cho ứng dụng, và `/dev/teepriv0` cho daemon `tee-supplicant` (chặng 7).
-- Linux bật CPU thứ hai bằng **PSCI `CPU_ON`**, cũng là một `smc` tới BL31. Vì có OP-TEE, BL31 cũng báo cho OP-TEE khởi tạo CPU đó (`I/TC: Secondary CPU 1 initializing` trong `secure.log`). B2 sẽ theo dõi đường đi này bằng GDB.
+- Linux bật CPU thứ hai bằng **PSCI `CPU_ON`**, cũng là một `smc` tới BL31. Vì có OP-TEE, BL31 cũng báo cho OP-TEE khởi tạo CPU đó (`I/TC: Secondary CPU 1 initializing` trong `secure.log`).
 
 ### 2.7 Chặng 7: user space, rồi `xtest`
 
@@ -270,7 +270,6 @@ Chi tiết trong `docs/NOTES.md`, mục B1. Cả năm lỗi đều quay về cù
 
 | Milestone | Dựa vào phần nào của B1 |
 |---|---|
-| B2: trace PSCI bằng GDB | PSCI `CPU_ON` ở chặng 6, kỹ thuật GDB ở mục 2.8 |
 | B3: SMC service của bạn trong BL31 | BL31 và runtime services ở chặng 4, đường `smc` ở mục 3 |
 | B4: TA Key Vault | TA dev kit (mục 5), đường gọi TEE và secure storage (mục 3) |
 | B5: Trusted Board Boot | BL1 làm gốc tin cậy (chặng 1), BL2 nạp và kiểm tra image, FIP (chặng 2) |

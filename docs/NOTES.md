@@ -300,7 +300,7 @@ Leave QEMU `-nographic` with `Ctrl-A` then `X`.
 - Memory: OP-TEE owns secure DRAM 0x0e100000–0x0effffff (`CFG_TZDRAM_*`); its static shared memory with Linux is NS RAM **0x42000000–0x421fffff** (`CFG_SHMEM_*`). Both appear as `nomap` reserved-memory in the Linux log; OP-TEE adds them to the DTB before it is handed to U-Boot. U-Boot's default `kernel_addr_r` (0x40400000) would put the 41 MB Image over the SHM, so we load it at 0x42200000.
 - Secure world logs go to UART1 (0x09040000, `-serial file:secure.log`): with `secure=on` that UART is only mapped in the Secure address space, so Linux cannot see or use it.
 - `tee-supplicant`: OP-TEE has no filesystem; to load a TA (`/lib/optee_armtz/<uuid>.ta`) or store secure-storage files (`/var/lib/tee`) it makes an RPC to Linux, served by this daemon through `/dev/teepriv0`. Clients use `/dev/tee0`.
-- `poweroff` → Linux PSCI `SYSTEM_OFF` (SMC) → BL31 → QEMU exits: the first PSCI call we observe (B2 traces `CPU_ON`).
+- `poweroff` → Linux PSCI `SYSTEM_OFF` (SMC) → BL31 → QEMU exits.
 - Buildroot external toolchain: Buildroot checks the declared toolchain (GCC 14, headers 4.20, glibc, C++, Fortran, OpenMP) against the real one and refuses any mismatch.
 
 ### Bugs and debugging
@@ -323,4 +323,4 @@ Leave QEMU `-nographic` with `Ctrl-A` then `X`.
 
 ## Open questions
 
-- TF-A warns `cortex_a53: CPU workaround for erratum 835769/855873/1530924 was missing`: the `ERRATA_A53_*` build flags are off for PLAT=qemu. Harmless on QEMU; on silicon they are required. Look at how a real platform enables them (B2).
+- TF-A warns `cortex_a53: CPU workaround for erratum 835769/855873/1530924 was missing`: the `ERRATA_A53_*` build flags are off for PLAT=qemu. Harmless on QEMU; on silicon they are required.
