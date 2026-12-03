@@ -34,11 +34,6 @@ compile_commands.json
 
 # ---- AI assistant artifacts ----
 .claude/
-# Spec Kit tooling stays local; only the project constitution is tracked.
-.specify/*
-!.specify/memory/
-.specify/memory/*
-!.specify/memory/constitution.md
 CLAUDE.local.md
 .cursor/
 .cursorrules
