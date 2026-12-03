@@ -1,21 +1,22 @@
 # armv8-secure-fw-lab
 
-A hands-on learning project for **secure firmware on ARMv8-A (AArch64)**.
+**Secure firmware on ARMv8-A (AArch64)**: a secure platform built on Arm
+Trusted Firmware-A (TF-A) and OP-TEE, plus the bare-metal groundwork that came
+before it.
 
-The goal is to understand, from the bottom up, the software that runs at the
-highest privilege levels of an Arm system: the code that starts at CPU reset,
-handles exceptions and SMC calls, and sets up the secure/non-secure split that
-Arm Trusted Firmware-A (TF-A) and OP-TEE are built on.
-
-This project is also preparation for an *Associate Software Engineer (Secure
-BSP Firmware)* role, which involves TF-A (BL31), OP-TEE, PSCI, SMC handling,
-Trusted Applications and secure boot.
+- **Part A** was the learning phase: bare-metal EL3 firmware written from
+  scratch to understand CPU reset, exceptions, SMC calls and the
+  secure/non-secure split. It is finished and kept as a reference and
+  regression suite.
+- **Part B** is a product: the *Secure Key Vault*, a TF-A + OP-TEE + Linux
+  platform that gives Linux applications a hardware-backed signing service.
+  It is built against written requirements and shipped as tagged releases.
 
 > **Status:** Part A is done; Part B is in progress (see the
-> [Roadmap](#roadmap)). Nothing below is final until the matching milestone is
-> marked done. Hardware
-> addresses and QEMU behaviors are verified against QEMU documentation/source
-> before they are used in code, and are recorded in `docs/NOTES.md`.
+> [Roadmap](#roadmap)). Project rules (interfaces, testing, security, releases)
+> are in the [constitution](.specify/memory/constitution.md). Hardware
+> addresses and QEMU behaviors are verified against a primary source before
+> they are used in code, and the source is cited where they are used.
 
 ## Roadmap
 
@@ -102,6 +103,13 @@ Engineering practices:
   image and toolchain; CI uses the same image.
 - **Upstream coding style** for code that touches TF-A, OP-TEE and Linux
   (`checkpatch.pl`, SPDX headers).
+- **Interfaces are contracts.** The SMC ABI, the TA command interface, the
+  client library API and the CLI are documented before they are implemented,
+  carry a version, and define their error behavior.
+- **Requirement traceability.** Every requirement maps to the release that
+  delivers it and to an automated test that proves it; CI runs them all.
+- **Releases** are tagged with semantic versions and ship images, boot and
+  test logs, release notes, and a design note for each significant decision.
 
 | Component | Version | Role |
 |-----------|---------|------|
@@ -151,7 +159,7 @@ armv8-secure-fw-lab/
 ├── LICENSE             # BSD-3-Clause
 ├── Makefile            # Part A build
 ├── docs/
-│   └── NOTES.md        # per-milestone log: what was done, bugs, how they were debugged
+│   └── NOTES.md        # Part A learning log: what was done, bugs, how they were debugged
 ├── scripts/            # Part A test scripts, dock + docker/ (test container)
 ├── linker/             # Part A linker script
 ├── src/ include/ payload/   # Part A firmware and EL1 payload
@@ -245,7 +253,8 @@ Leave QEMU with `Ctrl-A` then `X` when using `-nographic`.
 - Embedded-style C: `volatile` for MMIO, no libc, fixed-width integer types
   (`uint32_t`, ...), register definitions in headers
 - Code comments in English
-- One clear commit per finished milestone
+- Small, plain commits prefixed with the milestone, release or area
+  (`A6:`, `B3:`, `Docs:`, `CI:`)
 
 ## Working with third-party code (Part B)
 
@@ -266,8 +275,14 @@ This project is licensed under the [BSD 3-Clause License](LICENSE).
 
 ## Documentation
 
-`docs/NOTES.md` is the learning log. Each milestone records what was built, the
-bugs hit, and how they were debugged. Reference material:
+- **Part A:** `docs/NOTES.md` is the learning log. Each milestone records what
+  was built, the bugs hit, and how they were debugged, with knowledge and lab
+  documents in `docs/`.
+- **Part B:** each release ships product documentation: interface documents
+  (such as the SMC ABI), `docs/THREAT_MODEL.md`, release notes and design
+  notes.
+
+Reference material:
 
 - [Arm Architecture Reference Manual for A-profile (Arm ARM)](https://developer.arm.com/documentation/ddi0487/latest)
 - [Arm SMC Calling Convention (SMCCC)](https://developer.arm.com/documentation/den0028/latest)
