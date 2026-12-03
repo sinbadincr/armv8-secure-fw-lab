@@ -163,8 +163,10 @@ test commands and compare the results with the release's published logs.
 
 ### Edge Cases
 
-- Signing requested for empty data, or for data larger than the documented maximum: the
-  service signs empty data normally, and rejects oversize data with a documented error.
+- Signing requested for empty data or very large data: the service signs any size,
+  including empty data; only the fixed-size digest crosses into the Secure world, so there
+  is no size limit for applications. A malformed request at the Secure-world boundary
+  (wrong digest size) is rejected with a documented error.
 - Many applications sign at the same time: every request gets a correct signature or a
   documented "busy" error; none receives another request's signature.
 - Power loss during key provisioning: after reboot the device has either no key or one
@@ -214,7 +216,9 @@ test commands and compare the results with the release's published logs.
 - **FR-011**: Every undefined service request MUST return the documented "unknown function"
   error without affecting system stability.
 - **FR-010a**: The first interface version MUST offer exactly these services: interface
-  version, firmware version, and platform identifier.
+  version, firmware version, and platform identifier. The standard identification query
+  (service UID) defined by the calling convention is also answered and is not counted as a
+  vendor service.
 - **FR-012**: The Linux driver for the platform services MUST load only when the platform
   description declares the service.
 
@@ -305,8 +309,9 @@ test commands and compare the results with the release's published logs.
 - The first platform service interface version offers platform information only: interface
   version, firmware version, and platform identifier. Other services (for example random
   numbers or Key Vault status) are out of scope for this version.
-- Maximum data size per signature request is documented in the interface document; larger
-  data is hashed by the caller.
+- The chain of trust covers firmware up to and including the Normal-world bootloader. The
+  Linux kernel and root filesystem are not verified in this product version; this is listed
+  as a limitation in the threat model.
 - Secure storage uses the Secure world's standard file-backed storage through the Linux
   helper. Replay-protected storage, remote attestation, and more than one key per device are
   out of scope.

@@ -55,7 +55,7 @@ US3 = B5, US4 = B3, US5 = B6.
 - [ ] T006 Change `bsp/Makefile` so TF-A, OP-TEE OS and Linux build from `bsp/out/src/<component>` via `apply-patches.sh` (add `patch-tf-a`, `patch-optee-os`, `patch-linux` prerequisites); with no patches present the build output must be identical to B1
 - [ ] T007 Run `./bsp/dock make -C bsp clean all test` and confirm `test_b1.sh` still passes and `git -C third_party/<each> status` is clean
 - [ ] T008 Extract the shared check helpers (`check`, panic scan, log paths) from `bsp/scripts/test_b1.sh` into `bsp/scripts/lib.sh` and source it from `test_b1.sh`
-- [ ] T009 Add a `test` aggregator in `bsp/Makefile` that runs every `bsp/scripts/test_b*.sh` present in order, fails if any fails, and supports `REPEAT=n` (repeat the full set n times, stop on first failure)
+- [ ] T009 Add a `test` aggregator in `bsp/Makefile` that runs every `bsp/scripts/test_b*.sh` present in order, fails if any fails, and supports `REPEAT=n` (repeat the full set n times, stop on first failure) and passes `BOOTS=n` to `test_b4.sh`
 - [ ] T010 [P] Add a `checkpatch` target in `bsp/Makefile` that runs the Linux tree's `scripts/checkpatch.pl` on `bsp/patches/linux/*.patch` and TF-A's checkpatch config on `bsp/patches/tf-a/*.patch`
 
 **Checkpoint**: Patched-build pipeline and test harness ready; B1 still green
@@ -77,7 +77,7 @@ US3 = B5, US4 = B3, US5 = B6.
 ### Tests for User Story 1 ⚠️ (write first, must fail)
 
 - [ ] T014 [US1] Write `bsp/scripts/b4.exp` (boot, run a command list, print files as base64 between markers, poweroff) and `bsp/scripts/test_b4.sh` sign checks: sign without key exits 2; provision prints `created` then `exists`; host `openssl dgst -sha256 -verify` succeeds; one-byte change fails verification
-- [ ] T015 [P] [US1] Add the export sweep to `bsp/scripts/test_b4.sh` and a test helper `bsp/keyvault/cli/kv-probe.c` (built only for tests) that calls TA command IDs 0–255 and wrong parameter types, checking each result against `contracts/keyvault-ta.md` (only commands 0–3 succeed; outputs are public data only, data-model.md Device key.Export)
+- [ ] T015 [P] [US1] Add the export sweep to `bsp/scripts/test_b4.sh` and a test helper `bsp/keyvault/cli/kv-probe.c` (built only for tests) that calls TA command IDs 0–255 and wrong parameter types, checking each result against `contracts/keyvault-ta.md` (only commands 0–3 succeed; outputs are public data only, data-model.md Device key.Export); also check that every Key Vault TA line in `secure.log` matches the allowed format `KV: cmd=<n> len=<n> res=0x<hex>` from `contracts/keyvault-ta.md` and nothing else
 - [ ] T016 [P] [US1] Add SHA-256 (FIPS 180-4 vectors) and DER encoding unit tests in `bsp/keyvault/lib/test/test_lib.c`, run on the host in the container by `make -C bsp keyvault-unit`
 
 ### Implementation for User Story 1
@@ -91,6 +91,7 @@ US3 = B5, US4 = B3, US5 = B6.
 - [ ] T023 [US1] Add Buildroot package `bsp/br-ext/package/keyvault/` (`Config.in`, `keyvault.mk`) building TA against `LAB_TA_DEV_KIT_DIR`, installing `<uuid>.ta` to `/lib/optee_armtz/`, the library and CLI; enable it in `bsp/configs/buildroot_defconfig` and `bsp/br-ext/Config.in`
 - [ ] T024 [US1] Build and run `./bsp/dock make -C bsp test`; fix until `test_b4.sh` sign checks, export sweep and `keyvault-unit` pass and SC-006 (< 1 s per sign) holds
 - [ ] T025 [P] [US1] Write `docs/THREAT_MODEL.md`: attacker (root on Linux, physical access to storage), assets (device key, firmware integrity), threats and mitigations for the signing path (FR-020)
+- [ ] T068 [US1] Add a concurrency check to `bsp/scripts/test_b4.sh`: 4 parallel `keyvault sign` runs on different files, all signatures verify on the host (spec edge case "many applications sign at the same time")
 - [ ] T026 [P] [US1] Write `docs/design/pkcs11-vs-keyvault.md` comparing with OP-TEE's PKCS#11 TA and explaining the choice (FR-022)
 
 **Checkpoint**: Signing works within one boot; MVP demonstrable
@@ -109,10 +110,12 @@ US3 = B5, US4 = B3, US5 = B6.
 
 ### Tests for User Story 2 ⚠️ (write first, must fail)
 
-- [ ] T028 [US2] Extend `bsp/scripts/test_b4.sh` with two-boot persistence (same PEM across boots), clone test (second OP-TEE build with another device secret, same `data.img` → `keyvault sign` exit 3), and tamper test (host flips one byte in a TA storage file inside `data.img` with `debugfs` → exit 3)
+- [ ] T028 [US2] Extend `bsp/scripts/test_b4.sh` with persistence over `BOOTS` consecutive boots (default 2; the release gate in T061/T063 sets `BOOTS=10`, SC-003; same PEM on every boot), clone test (second OP-TEE build with another device secret, same `data.img` → `keyvault sign` exit 3), and tamper test (host flips one byte in a TA storage file inside `data.img` with `debugfs` → exit 3)
 
 ### Implementation for User Story 2
 
+- [ ] T069 [US2] Add a provisioning power-loss check to `bsp/scripts/test_b4.sh`: kill QEMU during `keyvault provision`, reboot, `keyvault status` reports absent or present and `keyvault sign` either exits 2 or succeeds (data-model.md Device key "States")
+- [ ] T070 [US2] Add a supplicant-down check to `bsp/scripts/test_b4.sh`: stop tee-supplicant, `keyvault sign` exits 4 or 5 within 10 s (spec edge case "Linux helper not running")
 - [ ] T029 [US2] Add a `data-img` target in `bsp/Makefile` creating `bsp/out/bin/data.img` (ext4, 64 MiB, `mke2fs`) and add the virtio-blk drive to `QEMU_FLAGS` (research R-08); enable `VIRTIO_BLK`, `VIRTIO_MMIO`, `EXT4_FS` in `bsp/configs/linux.config` if not already in arm64 defconfig
 - [ ] T030 [US2] Change `bsp/br-ext/package/optee-client-lab/S30optee` to mount `/dev/vda` on `/var/lib/tee` before starting tee-supplicant, failing clearly if the disk is missing (spec edge case: storage unavailable)
 - [ ] T031 [US2] Write OP-TEE patch `bsp/patches/optee_os/0001-plat-vexpress-qemu-device-unique-HUK.patch`: implement `tee_otp_get_hw_unique_key()` from `CFG_SKV_DEVICE_SECRET` for `vexpress-qemu_armv8a`, build error if unset (data-model.md Device secret, Stored key data)
@@ -148,7 +151,7 @@ US3 = B5, US4 = B3, US5 = B6.
 - [ ] T042 [US3] Write TF-A patch `bsp/patches/tf-a/0003-plat-qemu-persist-NV-counters-in-secure-flash.patch` implementing `plat_get_nv_ctr`/`plat_set_nv_ctr` on the reserved flash sector, monotonic only (data-model.md Anti-rollback counter.Trusted FW counter, Anti-rollback counter.Non-trusted FW counter, Anti-rollback counter.Update)
 - [ ] T043 [US3] Extend `bsp/scripts/provision-device.sh` to initialize the NV counter sector in `flash.bin` to 0
 - [ ] T044 [US3] Add `test-tamper` and `test-rollback` helper targets in `bsp/Makefile` used by `test_b5.sh`; run `./bsp/dock make -C bsp TBB=1 test` and fix until B1, B4 and B5 checks pass with TBB enabled
-- [ ] T045 [P] [US3] Finish `docs/design/secure-boot.md` and `docs/design/nv-counters.md`; add secure boot threats and the "chain ends at BL33, kernel not verified" limitation to `docs/THREAT_MODEL.md`
+- [ ] T045 [P] [US3] Finish `docs/design/secure-boot.md` and `docs/design/nv-counters.md`; document the NV counter maximum behavior in `docs/design/nv-counters.md`; add secure boot threats and the "chain ends at BL33, kernel not verified" limitation to `docs/THREAT_MODEL.md`
 
 **Checkpoint**: B5 complete; TBB becomes the default build in US5
 
@@ -172,7 +175,7 @@ US3 = B5, US4 = B3, US5 = B6.
 
 ### Implementation for User Story 4
 
-- [ ] T050 [US4] Write TF-A patch `bsp/patches/tf-a/0001-plat-qemu-add-SiP-platform-service.patch`: `DECLARE_RT_SVC` handler in `plat/qemu/common/qemu_sip_svc.c` implementing the four functions and `SMC_UNK` default, version values from build defines (data-model.md Platform service.Function ID, Platform service.Result, Platform service.Unknown ID)
+- [ ] T050 [US4] Write TF-A patch `bsp/patches/tf-a/0001-plat-qemu-add-SiP-platform-service.patch`: `DECLARE_RT_SVC` handler in `plat/qemu/common/qemu_sip_svc.c` implementing the functions in `contracts/sip-smc-abi.md` and the `SMC_UNK` default, version values from build defines (data-model.md Platform service.Function ID, Platform service.Result, Platform service.Unknown ID)
 - [ ] T051 [US4] Pass `SKV_VER_MAJOR/MINOR/PATCH` to TF-A in `bsp/Makefile` and explain the flags
 - [ ] T052 [US4] Write TF-A patch `bsp/patches/tf-a/0002-plat-qemu-describe-SiP-service-in-DT.patch` adding the `firmware/skv-platform` node in the BL2 DT fix-up, guarded by a build option for the negative test
 - [ ] T053 [P] [US4] Write Linux patch `bsp/patches/linux/0001-dt-bindings-vendor-prefixes-add-skv.patch` and `0002-dt-bindings-firmware-add-skv-platform-services.patch` (YAML binding per `contracts/sip-smc-abi.md`)
@@ -199,9 +202,10 @@ US3 = B5, US4 = B3, US5 = B6.
 - [ ] T058 [US5] Make `TBB=1` the default in `bsp/Makefile` and run `provision-device.sh` and `gen-test-keys.sh` automatically in the `test` target when their outputs are missing
 - [ ] T059 [US5] Add caching to `.github/workflows/ci.yml` for the Docker image, `bsp/out/dl` (exists), and ccache for TF-A/OP-TEE/Linux; check sizes against the cache limit (research R-12)
 - [ ] T060 [US5] Upload `console.log`, `secure.log`, test summary and images as artifacts in `.github/workflows/ci.yml`
-- [ ] T061 [US5] Add a tag-triggered release job in `.github/workflows/release.yml` that checks the tag equals `bsp/VERSION`, builds from a clean checkout, runs `make -C bsp test REPEAT=10`, and publishes flash image, `Image`, `rootfs.cpio.gz`, logs and `docs/releases/<tag>.md` (data-model.md Release)
+- [ ] T061 [US5] Add a tag-triggered release job in `.github/workflows/release.yml` that checks the tag equals `bsp/VERSION`, builds from a clean checkout, runs `make -C bsp test REPEAT=10 BOOTS=10`, and publishes flash image, `Image`, `rootfs.cpio.gz`, logs and `docs/releases/<tag>.md` (data-model.md Release)
+- [ ] T071 [US5] Enable a required status check for the `part-b` CI job on `master` in the GitHub repository settings (done by the repository owner) and record it in `docs/releases/README.md` (FR-018)
 - [ ] T062 [US5] Write `docs/releases/v0.3.0.md` template content (requirements covered, interface versions, known limitations) and a release checklist in `docs/releases/README.md`
-- [ ] T063 [US5] Run `./bsp/dock make -C bsp clean test REPEAT=10` locally from a fresh clone and record the result (SC-007, SC-008)
+- [ ] T063 [US5] Run `./bsp/dock make -C bsp clean test REPEAT=10 BOOTS=10` locally from a fresh clone and record the result (SC-007, SC-008)
 
 **Checkpoint**: All stories complete; release can be tagged
 
@@ -241,7 +245,7 @@ US3 and US4 both patch TF-A: keep patch numbering as listed (0001–0002 for US4
 
 - Setup: T003, T004
 - Foundational: T010 alongside T008–T009
-- US1: T012 with T011; T015, T016 with T014; T020 with T017–T019; T025, T026 any time after T013
+- US1: T012 with T011; T015, T016 with T014 (T068 after T014, same file); T020 with T017–T019; T025, T026 any time after T013
 - US4 can run fully in parallel with US1/US2 (different files)
 - US3 T039 in parallel with T038
 

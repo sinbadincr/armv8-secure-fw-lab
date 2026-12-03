@@ -51,14 +51,13 @@ Cortex-A53, 2 CPUs, 1 GiB, run inside the pinned Debian 13 build container.
 **Project Type**: embedded firmware + Trusted Application + Linux kernel driver + user-space
 C library and CLI (BSP).
 
-**Performance Goals**: one signature in < 1 s end to end from the CLI (SC-006); boot to
-shell unchanged from B1 within ±20 %.
+**Performance Goals**: one signature in < 1 s end to end from the CLI (SC-006).
 
 **Constraints**: private key never leaves the TA (FR-004); no upstream source copied
 (Principle III); all flags in `bsp/Makefile` (Principle VI); no private key in git (FR-015);
 `third_party/` stays at the pinned commits.
 
-**Scale/Scope**: one device key per device; 3 SiP functions; 4 TA commands; ~8 patches
+**Scale/Scope**: one device key per device; 3 SiP services + standard UID/revision queries; 4 TA commands; ~8 patches
 across TF-A, OP-TEE OS, Linux; 4 release test scripts.
 
 ## Constitution Check
@@ -84,7 +83,7 @@ No violations; Complexity Tracking is empty.
 | R1 | B1 (done) | `test_b1.sh` boot stages + xtest smoke | `bsp/Makefile`, `bsp/docker/` |
 | R4 | B3 | `test_b3.sh`: sysfs values match ABI doc; unknown FID → `-1`; driver absent without DT node | `docs/SIP_SMC_ABI.md`, TF-A + Linux patches, DT binding |
 | R2 | B4 | `test_b4.sh`: provision, sign, host `openssl dgst -verify`; tamper check; export-attempt sweep | `docs/KEYVAULT_API.md`, `docs/THREAT_MODEL.md`, PKCS#11 design note |
-| R3 | B4 | `test_b4.sh`: same pubkey across 2 boots (10 in B6 repeat); clone to other device secret → error; altered storage → error | device-binding design note |
+| R3 | B4 | `test_b4.sh`: same pubkey across `BOOTS` boots (2 by default, 10 at the release gate); clone to other device secret → error; altered storage → error | device-binding design note |
 | R5 | B5 | `test_b5.sh`: signed image boots; tampered BL2/BL31/BL32/BL33 rejected; lower NV counter rejected; foreign key rejected | `bsp/scripts/gen-test-keys.sh`, NV counter design note |
 | R6 | B6 | CI runs full suite; `make -C bsp test REPEAT=10` | release workflow, release notes, artifacts |
 

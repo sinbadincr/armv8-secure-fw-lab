@@ -34,7 +34,8 @@ callers are possible but unsupported). Transport: GlobalPlatform TEE Client API.
 - No command, parameter, or log message carries `TEE_ATTR_ECC_PRIVATE_VALUE` or any buffer
   derived from it other than a signature.
 - Inputs are copied into TA memory before use; sizes are checked before any copy.
-- TA log level in release builds does not print key material or digests.
+- No build (debug or release) logs key material, digests, or signature inputs. TA log
+  messages use only the format `KV: cmd=<n> len=<n> res=0x<hex>`.
 
 ## Versioning
 
