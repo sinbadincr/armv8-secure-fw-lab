@@ -152,7 +152,7 @@ armv8-secure-fw-lab/
 ├── Makefile            # Part A build
 ├── docs/
 │   └── NOTES.md        # per-milestone log: what was done, bugs, how they were debugged
-├── scripts/            # Part A test scripts
+├── scripts/            # Part A test scripts, dock + docker/ (test container)
 ├── linker/             # Part A linker script
 ├── src/ include/ payload/   # Part A firmware and EL1 payload
 ├── third_party/        # Part B: pinned upstream submodules (TF-A, OP-TEE, U-Boot, Linux, Buildroot)
@@ -187,6 +187,11 @@ sudo apt install gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
                  qemu-system-arm gdb-multiarch make git device-tree-compiler
 ```
 
+On other distributions the QEMU version may be too old: with Ubuntu 24.04's QEMU
+8.2.2, tests A3-A6 fail because an unaligned load with the MMU off does not
+fault. With Docker installed, run Part A in a Debian 13 container instead:
+`make docker-test`.
+
 Part B additionally needs Docker. Every Part B tool (toolchain, QEMU, Buildroot
 host dependencies) lives in the Docker image, so nothing else is installed on
 the host. Plan for about 15 GB of free disk space (sources, build output and
@@ -201,6 +206,7 @@ make            # build the firmware ELF/binary
 make run        # run on QEMU, serial output on the terminal
 make debug      # run on QEMU paused, waiting for GDB (-s -S)
 make test       # run the checks of all finished milestones (regression check)
+make docker-test  # the same checks in the Debian 13 container (needs Docker)
 make clean
 ```
 

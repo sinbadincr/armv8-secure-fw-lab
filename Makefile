@@ -29,7 +29,7 @@ QEMU       := qemu-system-aarch64
 QEMU_FLAGS := -M virt,secure=on,gic-version=3 -cpu cortex-a53 -m 256M -nographic -semihosting \
               -nic none -bios $(BUILD)/firmware.bin
 
-.PHONY: all run debug test clean dis dis-payload
+.PHONY: all run debug test docker-test clean dis dis-payload
 all: $(BUILD)/firmware.elf $(BUILD)/firmware.bin
 
 $(BUILD)/%.o: src/%.c | $(BUILD)
@@ -73,6 +73,10 @@ test: all
 	@rc=0; \
 	for t in scripts/test_a[0-9].sh; do $$t || rc=1; done; \
 	exit $$rc
+
+# The same checks in the Debian 13 container (scripts/dock), from a clean build.
+docker-test:
+	./scripts/dock make clean test
 
 clean:
 	rm -rf $(BUILD)

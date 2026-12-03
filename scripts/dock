@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Run a command inside the Part A container, e.g.
+#   ./scripts/dock make clean test    # same as "make docker-test"
+#   ./scripts/dock make run
+#   ./scripts/dock                    # interactive shell
+#
+# build/ is shared with the host and make does not notice a compiler change:
+# run "make clean" when switching between host and container builds.
+#
+# The image tag is derived from the Dockerfile contents. --network host makes
+# QEMU's gdbstub (make debug, port 1234) reachable from a host GDB.
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+dockerfile="$repo/scripts/docker/Dockerfile"
+image="armv8-secure-fw-lab-parta:$(sha256sum "$dockerfile" | cut -c1-12)"
+
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+    echo "dock: building image $image" >&2
+    docker build -t "$image" -f "$dockerfile" "$repo/scripts/docker"
+fi
+
+case "$PWD/" in
+    "$repo"/*) ;;
+    *) echo "dock: run this from inside $repo" >&2; exit 1 ;;
+esac
+
+tty=()
+[ -t 0 ] && [ -t 1 ] && tty=(-it)
+
+exec docker run --rm "${tty[@]}" \
+    --network host \
+    -v "$repo:$repo" -w "$PWD" \
+    -u "$(id -u):$(id -g)" -e HOME=/tmp \
+    "$image" "${@:-bash}"
