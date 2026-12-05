@@ -77,7 +77,7 @@ US3 = B5, US4 = B3, US5 = B6.
 ### Tests for User Story 1 ⚠️ (write first, must fail)
 
 - [ ] T014 [US1] Write `bsp/scripts/b4.exp` (boot, run a command list, print files as base64 between markers, poweroff) and `bsp/scripts/test_b4.sh` sign checks: sign without key exits 2; provision prints `created` then `exists`; host `openssl dgst -sha256 -verify` succeeds; one-byte change fails verification
-- [ ] T015 [P] [US1] Add the export sweep to `bsp/scripts/test_b4.sh` and a test helper `bsp/keyvault/cli/kv-probe.c` (built only for tests) that calls TA command IDs 0–255 and wrong parameter types, checking each result against `contracts/keyvault-ta.md` (only commands 0–3 succeed; outputs are public data only, data-model.md Device key.Export); also check that every Key Vault TA line in `secure.log` matches the allowed format `KV: cmd=<n> len=<n> res=0x<hex>` from `contracts/keyvault-ta.md` and nothing else
+- [ ] T015 [US1] Add the export sweep to `bsp/scripts/test_b4.sh` and a test helper `bsp/keyvault/cli/kv-probe.c` (built only for tests) that calls TA command IDs 0–255 and wrong parameter types, checking each result against `contracts/keyvault-ta.md` (only commands 0–3 succeed; outputs are public data only, data-model.md Device key.Export); also check that every Key Vault TA line in `secure.log` matches the allowed format `KV: cmd=<n> len=<n> res=0x<hex>` from `contracts/keyvault-ta.md` and nothing else
 - [ ] T016 [P] [US1] Add SHA-256 (FIPS 180-4 vectors) and DER encoding unit tests in `bsp/keyvault/lib/test/test_lib.c`, run on the host in the container by `make -C bsp keyvault-unit`
 
 ### Implementation for User Story 1
@@ -114,7 +114,7 @@ US3 = B5, US4 = B3, US5 = B6.
 
 ### Implementation for User Story 2
 
-- [ ] T069 [US2] Add a provisioning power-loss check to `bsp/scripts/test_b4.sh`: kill QEMU during `keyvault provision`, reboot, `keyvault status` reports absent or present and `keyvault sign` either exits 2 or succeeds (data-model.md Device key "States")
+- [ ] T069 [US2] Add a provisioning power-loss check to `bsp/scripts/test_b4.sh`: run `keyvault provision` and kill QEMU after a random delay of 0–500 ms, 20 times on a fresh `data.img` each time; after each reboot `keyvault status` reports absent or present and `keyvault sign` either exits 2 or succeeds (data-model.md Device key "States")
 - [ ] T070 [US2] Add a supplicant-down check to `bsp/scripts/test_b4.sh`: stop tee-supplicant, `keyvault sign` exits 4 or 5 within 10 s (spec edge case "Linux helper not running")
 - [ ] T029 [US2] Add a `data-img` target in `bsp/Makefile` creating `bsp/out/bin/data.img` (ext4, 64 MiB, `mke2fs`) and add the virtio-blk drive to `QEMU_FLAGS` (research R-08); enable `VIRTIO_BLK`, `VIRTIO_MMIO`, `EXT4_FS` in `bsp/configs/linux.config` if not already in arm64 defconfig
 - [ ] T030 [US2] Change `bsp/br-ext/package/optee-client-lab/S30optee` to mount `/dev/vda` on `/var/lib/tee` before starting tee-supplicant, failing clearly if the disk is missing (spec edge case: storage unavailable)
@@ -245,7 +245,7 @@ US3 and US4 both patch TF-A: keep patch numbering as listed (0001–0002 for US4
 
 - Setup: T003, T004
 - Foundational: T010 alongside T008–T009
-- US1: T012 with T011; T015, T016 with T014 (T068 after T014, same file); T020 with T017–T019; T025, T026 any time after T013
+- US1: T012 with T011; T016 with T014 (T015 and T068 after T014, same file); T020 with T017–T019; T025, T026 any time after T013
 - US4 can run fully in parallel with US1/US2 (different files)
 - US3 T039 in parallel with T038
 
