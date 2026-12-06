@@ -12,7 +12,7 @@
 
 set timeout 240
 log_user 0
-log_file -noappend "$env(BIN)/console.log"
+log_file -a -noappend "$env(BIN)/console.log"
 
 spawn sh -c "cd '$env(BIN)' && exec qemu-system-aarch64 $env(QEMU_FLAGS)"
 set qemu_pid [exp_pid]

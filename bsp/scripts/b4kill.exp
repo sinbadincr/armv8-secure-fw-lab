@@ -12,7 +12,7 @@
 
 set timeout 300
 log_user 0
-log_file -noappend "$env(BIN)/console.log"
+log_file -a -noappend "$env(BIN)/console.log"
 
 proc fail {msg} {
     puts "B4: FAIL $msg"

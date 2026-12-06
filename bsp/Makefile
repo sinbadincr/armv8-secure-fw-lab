@@ -288,36 +288,68 @@ endif
 # The secure flash image (QEMU pflash unit 0, 64 MiB, the 0xFF of erased NOR):
 #   0x00000000  BL1
 #   0x00040000  the FIP (PLAT_QEMU_FIP_BASE: BL2, BL31, BL32, BL33 and certificates)
-#   last 256 KiB sector: the anti-rollback counters (still erased here; the patch
-#               tf-a/0003 and scripts/provision-device.sh initialize them)
+#   last 256 KiB sector: the anti-rollback counters, erased, which reads as 0
+#               (patch tf-a/0003; scripts/provision-device.sh --counters)
 # Making it again starts the counters from erased, so the "rollback" state of a
-# device is lost: it is a new device.
-FLASH_SIZE  := 67108864
-FIP_OFFSET  := 262144
+# device is lost: it is a new device. scripts/mkflash.sh puts it together.
 FLASH       := $(BIN)/flash.bin
 
 .PHONY: flash
 flash: tf-a
 	mkdir -p $(BIN)
-	@test $$(stat -c %s $(TFA_OUT)/bl1.bin) -le $(FIP_OFFSET) || { echo "BL1 does not fit below the FIP"; exit 1; }
-	@test $$(( $$(stat -c %s $(TFA_OUT)/fip.bin) + $(FIP_OFFSET) )) -le $$(( $(FLASH_SIZE) - 262144 )) || { echo "the FIP runs into the counter sector"; exit 1; }
-	head -c $(FLASH_SIZE) /dev/zero | tr '\000' '\377' >$(FLASH).tmp
-	dd if=$(TFA_OUT)/bl1.bin of=$(FLASH).tmp conv=notrunc status=none
-	dd if=$(TFA_OUT)/fip.bin of=$(FLASH).tmp bs=4096 seek=$$(( $(FIP_OFFSET) / 4096 )) conv=notrunc status=none
-	mv $(FLASH).tmp $(FLASH)
+	./scripts/mkflash.sh $(TFA_OUT)/bl1.bin $(TFA_OUT)/fip.bin $(FLASH)
+
+# Flash images for the secure boot test (scripts/test_b5.sh), in out/b5/. They
+# share BL1 with the build above and differ in the FIP, whose certificates carry
+# the security version and are signed by a root key:
+#   flash.bin          the build as it is (security version N)
+#   flash-next.bin     security version N+1, same keys
+#   flash-foreign.bin  version N, certificates signed by another root key; BL1
+#                      holds the hash of ours, so it must refuse them
+# Each variant makes new certificates and a FIP with scripts/mkfip-variant.sh,
+# which runs the cert_create and fiptool calls of the TF-A build with another
+# security version or root key, so BL1, BL2 and BL31 are not built again.
+B5_DIR      := $(OUT)/b5
+B5_NEXT     := $(shell expr $(SKV_SECURITY_VERSION) + 1)
+FIPTOOL     := $(TFA_OUT)/tools/fiptool/fiptool
+
+.PHONY: b5-images
+b5-images: tf-a
+	@test '$(TBB)' = 1 || { echo "b5-images needs TBB=1"; exit 1; }
+	mkdir -p $(B5_DIR)
+	./scripts/mkflash.sh $(TFA_OUT)/bl1.bin $(TFA_OUT)/fip.bin $(B5_DIR)/flash.bin
+	$(b5_env) ./scripts/mkfip-variant.sh $(B5_DIR)/next $(B5_NEXT) $(TEST_KEYS)/rot_key.pem
+	./scripts/mkflash.sh $(TFA_OUT)/bl1.bin $(B5_DIR)/next/fip.bin $(B5_DIR)/flash-next.bin
+	$(b5_env) ./scripts/mkfip-variant.sh $(B5_DIR)/foreign $(SKV_SECURITY_VERSION) $(TEST_KEYS)/foreign_rot_key.pem
+	./scripts/mkflash.sh $(TFA_OUT)/bl1.bin $(B5_DIR)/foreign/fip.bin $(B5_DIR)/flash-foreign.bin
+
+b5_env = TFA_OUT=$(TFA_OUT) OPTEE_OUT=$(OPTEE_OUT) UBOOT_OUT=$(UBOOT_OUT) TEST_KEYS=$(TEST_KEYS)
 
 # The second instance of the clone test (test_b4.sh): the same images, except
 # OP-TEE, which has another device secret. It has its own directory, and so
 # its own data.img, which the test fills with a copy of the first one.
 BIN_CLONE := $(OUT)/bin-clone
+#
+# TBB=1: OP-TEE is in the FIP, and the certificate of BL32 holds its hash, so the
+# clone gets a FIP of its own (same BL2, BL31, U-Boot and keys, the clone OP-TEE)
+# in its own flash.bin.
 bin-clone: bin optee-os-clone
 	mkdir -p $(BIN_CLONE)
-	for f in bl1.bin bl2.bin bl31.bin bl33.bin Image rootfs.cpio.gz; do \
+	for f in Image rootfs.cpio.gz; do \
+		ln -sf $(BIN)/$$f $(BIN_CLONE)/$$f; \
+	done
+ifeq ($(TBB),1)
+	TFA_OUT=$(TFA_OUT) OPTEE_OUT=$(OPTEE_CLONE_OUT) UBOOT_OUT=$(UBOOT_OUT) TEST_KEYS=$(TEST_KEYS) \
+		./scripts/mkfip-variant.sh $(BIN_CLONE)/fip $(SKV_SECURITY_VERSION) $(TEST_KEYS)/rot_key.pem
+	./scripts/mkflash.sh $(TFA_OUT)/bl1.bin $(BIN_CLONE)/fip/fip.bin $(BIN_CLONE)/flash.bin
+else
+	for f in bl1.bin bl2.bin bl31.bin bl33.bin; do \
 		ln -sf $(BIN)/$$f $(BIN_CLONE)/$$f; \
 	done
 	ln -sf $(OPTEE_CLONE_OUT)/core/tee-header_v2.bin   $(BIN_CLONE)/bl32.bin
 	ln -sf $(OPTEE_CLONE_OUT)/core/tee-pager_v2.bin    $(BIN_CLONE)/bl32_extra1.bin
 	ln -sf $(OPTEE_CLONE_OUT)/core/tee-pageable_v2.bin $(BIN_CLONE)/bl32_extra2.bin
+endif
 
 ################################################################################
 # Run
@@ -378,11 +410,11 @@ TEST_SCRIPTS ?= $(sort $(wildcard $(CURDIR)/scripts/test_b*.sh))
 REPEAT       ?= 1
 BOOTS        ?=
 
-test: bin bin-clone data-img
+test: bin bin-clone data-img $(if $(filter 1,$(TBB)),b5-images)
 	@case '$(REPEAT)' in ''|*[!0-9]*) n=0 ;; *) n='$(REPEAT)' ;; esac; \
 	[ "$$n" -ge 1 ] || { echo "test: REPEAT must be a positive number"; exit 1; }; \
 	[ -n '$(strip $(TEST_SCRIPTS))' ] || { echo "test: no test scripts"; exit 1; }; \
-	export BIN='$(BIN)' CLONE_BIN='$(BIN_CLONE)' QEMU_FLAGS='$(QEMU_FLAGS)' BOOTS='$(BOOTS)'; \
+	export BIN='$(BIN)' CLONE_BIN='$(BIN_CLONE)' QEMU_FLAGS='$(QEMU_FLAGS)' BOOTS='$(BOOTS)' TBB='$(TBB)' B5_DIR='$(B5_DIR)' FIPTOOL='$(FIPTOOL)'; \
 	i=1; while [ $$i -le $$n ]; do \
 		[ $$n -eq 1 ] || echo "test: run $$i/$$n"; \
 		failed=; \
