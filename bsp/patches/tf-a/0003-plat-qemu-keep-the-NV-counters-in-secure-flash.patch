@@ -1,0 +1,357 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mtriSE <mtri0162@gmail.com>
+Date: Sun, 6 Dec 2026 17:03:02 +0700
+Subject: [PATCH] plat/qemu: keep the NV counters in secure flash
+
+The QEMU platform reported both NV counters as 0 and refused every
+update, so a certificate with a counter above 0 could not authenticate and
+no image could be rejected as a rollback.
+
+Keep the trusted and non-trusted counters in the last erase block of
+flash 0 as an append-only log of 16-byte entries. Each entry has a commit
+word that is written last and is never 0xFFFFFFFF, so an update that a
+power loss cut short is ignored and the previous value stays. Only BL2
+writes, with the existing v2m CFI driver: BL1 executes from this flash.
+
+Map that block as device memory, read-write, in BL1 and BL2; the rest of
+flash 0 stays cacheable and read-only, and the FIP area ends before it.
+
+Signed-off-by: mtriSE <mtri0162@gmail.com>
+---
+ plat/qemu/common/qemu_common.c        |  20 +++
+ plat/qemu/common/qemu_nv_ctr.c        | 199 ++++++++++++++++++++++++++
+ plat/qemu/common/qemu_trusted_boot.c  |  12 --
+ plat/qemu/qemu/include/platform_def.h |  15 +-
+ plat/qemu/qemu/platform.mk            |   3 +
+ 5 files changed, 234 insertions(+), 15 deletions(-)
+ create mode 100644 plat/qemu/common/qemu_nv_ctr.c
+
+diff --git a/plat/qemu/common/qemu_common.c b/plat/qemu/common/qemu_common.c
+index 4e726cd..48fb0cb 100644
+--- a/plat/qemu/common/qemu_common.c
++++ b/plat/qemu/common/qemu_common.c
+@@ -49,8 +49,22 @@
+ #define MAP_NS_DRAM0	MAP_REGION_FLAT(NS_DRAM0_BASE, NS_DRAM0_SIZE,	\
+ 					MT_MEMORY | MT_RW | MT_NS)
+ 
++#if TRUSTED_BOARD_BOOT
++/*
++ * The last block of flash 0 holds the anti-rollback counters. A flash command
++ * is a write, and the answers to it must come from the device, not the cache:
++ * that block is device memory, read-write, and the rest stays read-only.
++ */
++#define MAP_FLASH0	MAP_REGION_FLAT(QEMU_FLASH0_BASE,		\
++					QEMU_FLASH0_SIZE - QEMU_NVCTR_SIZE, \
++					MT_MEMORY | MT_RO | EL3_PAS)
++
++#define MAP_NVCTR	MAP_REGION_FLAT(QEMU_NVCTR_BASE, QEMU_NVCTR_SIZE, \
++					MT_DEVICE | MT_RW | EL3_PAS)
++#else
+ #define MAP_FLASH0	MAP_REGION_FLAT(QEMU_FLASH0_BASE, QEMU_FLASH0_SIZE, \
+ 					MT_MEMORY | MT_RO | EL3_PAS)
++#endif
+ 
+ #define MAP_FLASH1	MAP_REGION_FLAT(QEMU_FLASH1_BASE, QEMU_FLASH1_SIZE, \
+ 					MT_MEMORY | MT_RO | EL3_PAS)
+@@ -71,6 +85,9 @@
+ #ifdef IMAGE_BL1
+ static const mmap_region_t plat_qemu_mmap[] = {
+ 	MAP_FLASH0,
++#ifdef MAP_NVCTR
++	MAP_NVCTR,
++#endif
+ 	MAP_FLASH1,
+ 	MAP_SHARED_RAM,
+ 	MAP_DEVICE0,
+@@ -86,6 +103,9 @@ static const mmap_region_t plat_qemu_mmap[] = {
+ #ifdef IMAGE_BL2
+ static const mmap_region_t plat_qemu_mmap[] = {
+ 	MAP_FLASH0,
++#ifdef MAP_NVCTR
++	MAP_NVCTR,
++#endif
+ 	MAP_FLASH1,
+ 	MAP_SHARED_RAM,
+ 	MAP_DEVICE0,
+diff --git a/plat/qemu/common/qemu_nv_ctr.c b/plat/qemu/common/qemu_nv_ctr.c
+new file mode 100644
+index 0000000..db2da08
+--- /dev/null
++++ b/plat/qemu/common/qemu_nv_ctr.c
+@@ -0,0 +1,199 @@
++/*
++ * Copyright (c) 2026, Arm Limited and Contributors. All rights reserved.
++ *
++ * SPDX-License-Identifier: BSD-3-Clause
++ */
++
++/*
++ * Anti-rollback counters for QEMU virt, kept in the last sector of the secure
++ * flash (QEMU_NVCTR_BASE, one 256 KiB erase block of pflash unit 0).
++ *
++ * Two counters, as the TBBR chain of trust uses them: the trusted firmware
++ * counter and the non-trusted firmware counter. The sector is a log of 16-byte
++ * entries that is only appended to:
++ *
++ *	word 0	QEMU_NVCTR_MAGIC
++ *	word 1	trusted firmware counter
++ *	word 2	non-trusted firmware counter
++ *	word 3	commit word, written last: it matches the other three, and its
++ *		top bit is clear, so it is never the 0xFFFFFFFF of erased flash
++ *
++ * The current value is the last entry whose commit word is right. Programming
++ * can only clear bits, so a new entry needs no erase, and an entry cut short
++ * by a power loss is not valid: the previous entry still counts. An erased
++ * sector reads as both counters at 0. The sector is erased only when the log
++ * is full (16384 updates), and a power loss in that erase loses the counters.
++ *
++ * Only BL2 writes. BL1 runs from the same flash, which cannot be read as code
++ * while a program command is active, so BL1 only reads: BL2 authenticates the
++ * same certificates again and persists the new value.
++ */
++
++#include <errno.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <string.h>
++
++#include <common/debug.h>
++#include <drivers/cfi/v2m_flash.h>
++#include <lib/mmio.h>
++#include <plat/common/platform.h>
++#include <tools_share/tbbr_oid.h>
++
++#include <platform_def.h>
++
++#define QEMU_NVCTR_MAGIC	0x4e564354U	/* "NVCT" */
++#define QEMU_NVCTR_KEY		0x5cc5a55aU
++#define NVCTR_ENTRY_SIZE	16U
++#define NVCTR_ENTRIES		(QEMU_NVCTR_SIZE / NVCTR_ENTRY_SIZE)
++#define NVCTR_ERASED		0xffffffffU
++
++struct nvctr_log {
++	uint32_t trusted;
++	uint32_t non_trusted;
++	unsigned int next;	/* first erased entry, NVCTR_ENTRIES when full */
++};
++
++static uint32_t commit_word(uint32_t trusted, uint32_t non_trusted)
++{
++	return (QEMU_NVCTR_MAGIC ^ trusted ^ non_trusted ^ QEMU_NVCTR_KEY) &
++	       0x7fffffffU;
++}
++
++static uintptr_t entry_addr(unsigned int index)
++{
++	return QEMU_NVCTR_BASE + (uintptr_t)index * NVCTR_ENTRY_SIZE;
++}
++
++/* Read the log: the last valid entry and the first free one. */
++static void nvctr_read(struct nvctr_log *log)
++{
++	unsigned int i;
++
++	log->trusted = 0;
++	log->non_trusted = 0;
++	log->next = NVCTR_ENTRIES;
++
++	for (i = 0; i < NVCTR_ENTRIES; i++) {
++		uint32_t w0 = mmio_read_32(entry_addr(i));
++		uint32_t w1 = mmio_read_32(entry_addr(i) + 4U);
++		uint32_t w2 = mmio_read_32(entry_addr(i) + 8U);
++		uint32_t w3 = mmio_read_32(entry_addr(i) + 12U);
++
++		if ((w0 == NVCTR_ERASED) && (w1 == NVCTR_ERASED) &&
++		    (w2 == NVCTR_ERASED) && (w3 == NVCTR_ERASED)) {
++			log->next = i;
++			return;
++		}
++		if ((w0 == QEMU_NVCTR_MAGIC) && (w3 == commit_word(w1, w2))) {
++			log->trusted = w1;
++			log->non_trusted = w2;
++		}
++	}
++}
++
++/* Which of the two counters the cookie (the OID of the extension) names. */
++static int nvctr_which(const void *cookie, bool *trusted)
++{
++	if (cookie == NULL) {
++		return -EINVAL;
++	}
++	if (strcmp(cookie, TRUSTED_FW_NVCOUNTER_OID) == 0) {
++		*trusted = true;
++		return 0;
++	}
++	if (strcmp(cookie, NON_TRUSTED_FW_NVCOUNTER_OID) == 0) {
++		*trusted = false;
++		return 0;
++	}
++	return -EINVAL;
++}
++
++int plat_get_nv_ctr(void *cookie, unsigned int *nv_ctr)
++{
++	struct nvctr_log log;
++	bool trusted;
++
++	if (nvctr_which(cookie, &trusted) != 0) {
++		return 1;
++	}
++
++	nvctr_read(&log);
++	*nv_ctr = trusted ? log.trusted : log.non_trusted;
++
++	return 0;
++}
++
++#ifdef IMAGE_BL1
++int plat_set_nv_ctr(void *cookie, unsigned int nv_ctr)
++{
++	/* BL1 executes from this flash: BL2 stores the value. */
++	return 0;
++}
++#else
++static int nvctr_append(struct nvctr_log *log)
++{
++	uintptr_t addr;
++	int ret;
++
++	if (log->next >= NVCTR_ENTRIES) {
++		WARN("NV counters: log full, erasing the sector\n");
++		ret = nor_erase(QEMU_NVCTR_BASE);
++		if (ret != 0) {
++			return ret;
++		}
++		log->next = 0;
++	}
++
++	addr = entry_addr(log->next);
++	ret = nor_word_program(addr, QEMU_NVCTR_MAGIC);
++	if (ret == 0) {
++		ret = nor_word_program(addr + 4U, log->trusted);
++	}
++	if (ret == 0) {
++		ret = nor_word_program(addr + 8U, log->non_trusted);
++	}
++	if (ret == 0) {
++		ret = nor_word_program(addr + 12U,
++				       commit_word(log->trusted,
++						   log->non_trusted));
++	}
++
++	return ret;
++}
++
++int plat_set_nv_ctr(void *cookie, unsigned int nv_ctr)
++{
++	struct nvctr_log log;
++	uint32_t *counter;
++	bool trusted;
++	int ret;
++
++	if (nvctr_which(cookie, &trusted) != 0) {
++		return 1;
++	}
++
++	nvctr_read(&log);
++	counter = trusted ? &log.trusted : &log.non_trusted;
++
++	if (nv_ctr < *counter) {
++		ERROR("BL2: NV counter would go down (%u -> %u)\n",
++		      *counter, nv_ctr);
++		return 1;
++	}
++	if (nv_ctr == *counter) {
++		return 0;
++	}
++
++	INFO("BL2: %s NV counter raised from %u to %u\n",
++	     trusted ? "trusted" : "non-trusted", *counter, nv_ctr);
++	*counter = nv_ctr;
++	ret = nvctr_append(&log);
++	if (ret != 0) {
++		ERROR("BL2: cannot store the NV counter (%d)\n", ret);
++		return 1;
++	}
++
++	return 0;
++}
++#endif /* IMAGE_BL1 */
+diff --git a/plat/qemu/common/qemu_trusted_boot.c b/plat/qemu/common/qemu_trusted_boot.c
+index 6a8edca..e00165e 100644
+--- a/plat/qemu/common/qemu_trusted_boot.c
++++ b/plat/qemu/common/qemu_trusted_boot.c
+@@ -17,15 +17,3 @@ int plat_get_rotpk_info(void *cookie, void **key_ptr, unsigned int *key_len,
+ 
+ 	return 0;
+ }
+-
+-int plat_get_nv_ctr(void *cookie, unsigned int *nv_ctr)
+-{
+-	*nv_ctr = 0;
+-
+-	return 0;
+-}
+-
+-int plat_set_nv_ctr(void *cookie, unsigned int nv_ctr)
+-{
+-	return 1;
+-}
+diff --git a/plat/qemu/qemu/include/platform_def.h b/plat/qemu/qemu/include/platform_def.h
+index 73f0c14..b175c51 100644
+--- a/plat/qemu/qemu/include/platform_def.h
++++ b/plat/qemu/qemu/include/platform_def.h
+@@ -202,8 +202,8 @@
+ 
+ #define PLAT_PHY_ADDR_SPACE_SIZE	(1ULL << 32)
+ #define PLAT_VIRT_ADDR_SPACE_SIZE	(1ULL << 32)
+-#define MAX_MMAP_REGIONS		(13 + MAX_MMAP_REGIONS_SPMC)
+-#define MAX_XLAT_TABLES			(6 + MAX_XLAT_TABLES_SPMC)
++#define MAX_MMAP_REGIONS		(14 + MAX_MMAP_REGIONS_SPMC)
++#define MAX_XLAT_TABLES			(8 + MAX_XLAT_TABLES_SPMC)
+ #define MAX_IO_DEVICES			4
+ #define MAX_IO_HANDLES			4
+ 
+@@ -228,8 +228,17 @@
+ #define QEMU_FLASH1_BASE		0x04000000
+ #define QEMU_FLASH1_SIZE		0x04000000
+ 
++/*
++ * With trusted board boot the last erase block of flash 0 holds the
++ * anti-rollback counters (qemu_nv_ctr.c) and is not part of the FIP area.
++ */
++#define QEMU_NVCTR_SIZE			0x00040000
++#define QEMU_NVCTR_BASE			(QEMU_FLASH0_BASE + QEMU_FLASH0_SIZE - \
++					 QEMU_NVCTR_SIZE)
++
+ #define PLAT_QEMU_FIP_BASE		0x00040000
+-#define PLAT_QEMU_FIP_MAX_SIZE		(QEMU_FLASH0_SIZE - PLAT_QEMU_FIP_BASE)
++#define PLAT_QEMU_FIP_MAX_SIZE		(QEMU_FLASH0_SIZE - PLAT_QEMU_FIP_BASE - \
++					 QEMU_NVCTR_SIZE)
+ 
+ #define DEVICE0_BASE			0x08000000
+ #define DEVICE0_SIZE			0x01000000
+diff --git a/plat/qemu/qemu/platform.mk b/plat/qemu/qemu/platform.mk
+index 157504d..4f35704 100644
+--- a/plat/qemu/qemu/platform.mk
++++ b/plat/qemu/qemu/platform.mk
+@@ -56,12 +56,15 @@ ifneq (${TRUSTED_BOARD_BOOT},0)
+ 				plat/common/tbbr/plat_tbbr.c		\
+ 				${PLAT_QEMU_COMMON_PATH}/qemu_trusted_boot.c	     	\
+ 				$(PLAT_QEMU_COMMON_PATH)/qemu_rotpk.S	\
++				$(PLAT_QEMU_COMMON_PATH)/qemu_nv_ctr.c	\
+ 				drivers/auth/tbbr/tbbr_cot_bl1.c
+ 
+     BL2_SOURCES		+=	${AUTH_SOURCES}				\
+ 				plat/common/tbbr/plat_tbbr.c		\
+ 				${PLAT_QEMU_COMMON_PATH}/qemu_trusted_boot.c	     	\
+ 				$(PLAT_QEMU_COMMON_PATH)/qemu_rotpk.S	\
++				$(PLAT_QEMU_COMMON_PATH)/qemu_nv_ctr.c	\
++				drivers/cfi/v2m/v2m_flash.c		\
+ 				drivers/auth/tbbr/tbbr_cot_bl2.c
+ 
+     include drivers/auth/mbedtls/mbedtls_x509.mk
+-- 
+2.43.0
+
