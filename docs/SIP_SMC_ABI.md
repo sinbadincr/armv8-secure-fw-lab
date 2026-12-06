@@ -1,10 +1,89 @@
 # SKV SiP SMC ABI
 
-The vendor service that BL31 offers to Linux. **The interface itself (functions,
-results, device tree node, sysfs files) is added to this document by task T048**, from
-[the contract](../specs/001-secure-key-vault/contracts/sip-smc-abi.md), once the values
-below are used by working code. This version holds the facts that the contract relies
-on, checked before any code was written (constitution Principles I and II).
+| Interface | Version |
+|-----------|---------|
+| SKV SiP SMC ABI | 1.0 |
+
+The vendor service that BL31 (TF-A) offers to Non-secure EL1: firmware version,
+platform identifier, and the standard UID and revision queries. It is read-only: no call
+changes state, so any call can be repeated on any CPU. The contract is
+[specs/.../contracts/sip-smc-abi.md](../specs/001-secure-key-vault/contracts/sip-smc-abi.md);
+this document is the published form. The facts that the numbers rely on are in
+"Sources and verification" below.
+
+## Calling convention
+
+SMCCC fast calls, SMC32 (function ID bit 31 = 1, bit 30 = 0), owning entity number 2
+(SiP), conduit `smc`. Arguments and results are in `w0..w3`.
+
+## Functions
+
+| Function ID | Name | Arguments | Returns |
+|-------------|------|-----------|---------|
+| `0x8200FF01` | `SKV_SIP_UID` | none | `w0..w3` = the UUID below |
+| `0x8200FF03` | `SKV_SIP_REVISION` | none | `w0` = major (1), `w1` = minor (0) |
+| `0x82000001` | `SKV_SIP_FW_VERSION` | none | `w0` = 0 (`SMC_OK`), `w1` = major, `w2` = minor, `w3` = patch (the product version of `bsp/VERSION`) |
+| `0x82000002` | `SKV_SIP_PLATFORM_ID` | none | `w0` = 0, `w1` = `0x51454D55` (`'QEMU'`), `w2` = board revision (1) |
+
+### The UID
+
+UUID `a92102cb-3729-4f10-848e-bba7162e3694` (random, made for this service). It is
+returned as the SMCCC defines for UUIDs: byte 0 of the UUID in the low-order bits of
+`w0`, so
+
+| Register | Value |
+|----------|-------|
+| `w0` | `0xCB0221A9` |
+| `w1` | `0x104F2937` |
+| `w2` | `0xA7BB8E84` |
+| `w3` | `0x94362E16` |
+
+## Errors
+
+| Case | Result |
+|------|--------|
+| Any other function ID in the SiP range | `w0` = `0xFFFFFFFF` (`SMC_UNK`, SMCCC `NOT_SUPPORTED`) |
+| The SMC64 form of an ID above (bit 30 set) | `SMC_UNK` |
+| Call from the Secure world | same results (nothing secret is returned) |
+
+## Versioning
+
+- `SKV_SIP_REVISION` is the ABI version. New functions raise the minor version;
+  changing or removing a function raises the major version and needs a release-notes
+  entry.
+- A caller must check `major == 1` before it uses another function.
+
+## Device tree binding
+
+BL2 adds this node to the device tree that U-Boot passes to Linux:
+
+```dts
+firmware {
+	skv-platform {
+		compatible = "skv,platform-services";
+		method = "smc";
+	};
+};
+```
+
+- `method` is required; only `"smc"` is valid in version 1.0.
+- Without the node, the Linux driver does not probe.
+
+## Linux user-space view
+
+Linux makes a platform device for each child of `/firmware` (observed: the OP-TEE node
+gives `/sys/bus/platform/devices/firmware:optee`), so the device of this service is
+`/sys/bus/platform/devices/firmware:skv-platform`.
+
+| Path | Content |
+|------|---------|
+| `/sys/bus/platform/devices/firmware:skv-platform/abi_version` | `1.0` |
+| `.../firmware_version` | `MAJOR.MINOR.PATCH` |
+| `.../platform_id` | `QEMU rev 1` |
+| `/sys/kernel/debug/skv_platform/raw_call` (test only) | write a hex function ID; read back `w0..w3` in hex |
+
+The device path is observed on the running system for a node under `/firmware`; the
+attribute files exist once the driver does (task T054), and `test_b3.sh` checks them.
 
 ## Sources and verification
 

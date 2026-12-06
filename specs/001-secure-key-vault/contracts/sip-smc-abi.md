@@ -3,13 +3,13 @@
 Provider: TF-A BL31 runtime service. Consumer: Linux `skv-platform` driver (or any
 Non-secure EL1 caller). Calling convention: SMCCC fast calls, SMC32, conduit `smc`.
 
-All values below are **Verify** items (research R-03) until checked against SMCCC DEN0028.
+The values below were checked against TF-A (research R-03, `docs/SIP_SMC_ABI.md`, "Sources and verification").
 
 ## Functions
 
 | Function ID | Name | Arguments | Returns |
 |-------------|------|-----------|---------|
-| `0x8200FF01` | `SKV_SIP_UID` | none | `w0..w3` = UUID `skv-platform` (fixed, listed in `docs/SIP_SMC_ABI.md`) |
+| `0x8200FF01` | `SKV_SIP_UID` | none | `w0..w3` = UUID `a92102cb-3729-4f10-848e-bba7162e3694` (words in `docs/SIP_SMC_ABI.md`) |
 | `0x8200FF03` | `SKV_SIP_REVISION` | none | `w0` = major (1), `w1` = minor (0) |
 | `0x82000001` | `SKV_SIP_FW_VERSION` | none | `w0` = 0 (`SMC_OK`), `w1` = major, `w2` = minor, `w3` = patch (from `bsp/VERSION`) |
 | `0x82000002` | `SKV_SIP_PLATFORM_ID` | none | `w0` = 0, `w1` = `0x51454D55` (`'QEMU'`), `w2` = board revision (1) |
