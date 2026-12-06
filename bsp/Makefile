@@ -107,6 +107,19 @@ OPTEE_FLAGS := $(OPTEE_COMMON) O=$(OPTEE_OUT) CFG_SKV_DEVICE_SECRET=$(call skv_h
 $(SKV_SECRET):
 	./scripts/provision-device.sh --secret-only --out $(OUT)
 
+# Mbed TLS for secure boot: the version TF-A pins as its own submodule
+# (contrib/mbed-tls, 3.6.7; docs/design/secure-boot.md). TF-A compiles it from
+# this path. The pinned checkout is used, not the patched worktree in out/src,
+# which has no nested submodules. A clone needs
+# "git submodule update --init --recursive third_party/trusted-firmware-a".
+MBEDTLS_DIR := $(TP)/trusted-firmware-a/contrib/mbed-tls
+MBEDTLS_HDR := $(MBEDTLS_DIR)/include/mbedtls/build_info.h
+
+.PHONY: mbedtls-check
+mbedtls-check:
+	@test -f $(MBEDTLS_HDR) || { echo "Mbed TLS is missing in $(MBEDTLS_DIR)"; echo "run: git submodule update --init --recursive third_party/trusted-firmware-a"; exit 1; }
+	@grep 'define MBEDTLS_VERSION_STRING ' $(MBEDTLS_HDR)
+
 # TA dev kit: headers, libs and signing script that TAs (optee_test, B4) build against.
 TA_DEV_KIT := $(OPTEE_OUT)/export-ta_arm64
 

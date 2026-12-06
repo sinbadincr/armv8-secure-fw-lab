@@ -118,6 +118,7 @@ Engineering practices:
 | U-Boot | `v2026.10` | BL33, loads Linux |
 | Linux | `v6.18.63` (LTS) | Non-secure OS |
 | Buildroot | `2026.02.3` (LTS) | Root filesystem (initramfs) |
+| Mbed TLS | `3.6.7` (pinned by TF-A as its submodule `contrib/mbed-tls`) | Signature and hash checks of secure boot (B5); TF-A compiles it, nothing is installed |
 | Arm GNU Toolchain | `14.3.rel1` (`aarch64-none-linux-gnu`) | Single cross compiler for every component |
 
 ### Part C: real hardware (later)

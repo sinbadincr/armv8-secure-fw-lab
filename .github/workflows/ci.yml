@@ -38,7 +38,9 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
-          submodules: recursive   # shallow, like the main checkout
+          # Shallow, like the main checkout. Recursive also fetches the submodules
+          # of TF-A, among them the Mbed TLS that secure boot builds against.
+          submodules: recursive
 
       - name: Cache Buildroot downloads
         uses: actions/cache@v4
