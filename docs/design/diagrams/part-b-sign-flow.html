@@ -15,7 +15,7 @@
     }
     body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink);
       min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 3rem 2rem; }
-    .frame { max-width: 1100px; width: 100%; }
+    .frame { max-width: 1120px; width: 100%; }
     .diagram-container { width: 100%; overflow-x: auto; }
     .eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em;
       text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.5rem; }
@@ -24,7 +24,7 @@
     .note { font-size: 0.85rem; color: var(--color-muted); max-width: 62ch; margin-bottom: 1.5rem; line-height: 1.5; }
     .nav { font-family: var(--font-mono); font-size: 0.7rem; margin-top: 1.25rem; color: var(--color-muted); }
     .nav a { color: #2e5aa8; margin-right: 1rem; }
-    svg { width: 100%; min-width: 1060px; display: block; }
+    svg { width: 100%; min-width: 1080px; display: block; }
     @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
   </style>
 </head>
@@ -32,106 +32,110 @@
   <div class="frame">
     <p class="eyebrow">Sequence · Part B Secure Key Vault</p>
     <h1>keyvault sign, end to end</h1>
-    <p class="note">Happy path only. If the stored key fails the MAC check (altered, or written on another device) OP-TEE returns TEE_ERROR_CORRUPT_OBJECT instead of a key handle; see the key lifecycle.</p>
+    <p class="note">Happy path only. Loading the stored key needs a file from Linux; diagram 2b shows that RPC round trip. If the key fails the MAC check (altered, or written on another device), OP-TEE returns TEE_ERROR_CORRUPT_OBJECT instead of a key handle; see the key lifecycle.</p>
     <div class="diagram-container">
-      <svg viewBox="0 0 1060 768" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="part-b-sign-flow-title part-b-sign-flow-desc">
+      <svg viewBox="0 0 1080 768" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="part-b-sign-flow-title part-b-sign-flow-desc">
         <title id="part-b-sign-flow-title">keyvault sign, end to end</title>
-        <desc id="part-b-sign-flow-desc">Sequence of one keyvault sign call: the CLI hashes the data, the digest goes through the Linux OP-TEE driver and BL31 to OP-TEE and the Key Vault TA, OP-TEE reads the encrypted key through tee-supplicant, and the TA returns r and s, which libkeyvault encodes as DER.</desc>
+        <desc id="part-b-sign-flow-desc">Sequence of one keyvault sign call: the CLI sends a SHA-256 digest through the Linux OP-TEE driver and BL31 to OP-TEE OS and the Key Vault TA, OP-TEE loads the stored key, the TA signs, and r and s return the same way to libkeyvault, which encodes them as DER.</desc>
         <defs>
           <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
           <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
           <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
         </defs>
         <rect width="100%" height="100%" fill="#f5f5f5"/>
-                <line x1="120" y1="128" x2="120" y2="620" stroke="rgba(45,49,66,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
-        <line x1="330" y1="128" x2="330" y2="620" stroke="rgba(45,49,66,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
-        <line x1="540" y1="128" x2="540" y2="620" stroke="rgba(45,49,66,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
-        <line x1="750" y1="128" x2="750" y2="620" stroke="rgba(45,49,66,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
-        <line x1="940" y1="128" x2="940" y2="620" stroke="rgba(45,49,66,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
-        <rect x="116" y="160" width="8" height="452" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
-        <rect x="326" y="224" width="8" height="36" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
-        <rect x="536" y="252" width="8" height="240" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
-        <rect x="746" y="284" width="8" height="292" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
-        <rect x="936" y="360" width="8" height="44" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
-        <path d="M 124 168 L 160 168 L 160 192 L 124 192" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-        <rect x="168" y="174" width="84" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="210" y="183" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SHA-256(DATA)</text>
-        <line x1="124" y1="228" x2="326" y2="228" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-        <rect x="169" y="208" width="112" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="225" y="217" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SIGN_DIGEST · 32 B</text>
-        <line x1="334" y1="256" x2="536" y2="256" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-        <rect x="395" y="236" width="80" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="435" y="245" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SMC VIA BL31</text>
-        <line x1="544" y1="288" x2="746" y2="288" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-        <rect x="605" y="268" width="80" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="645" y="277" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">INVOKE CMD 3</text>
-        <line x1="746" y1="332" x2="544" y2="332" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-        <rect x="597" y="312" width="96" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="645" y="321" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">OPEN KEY OBJECT</text>
-        <line x1="544" y1="364" x2="936" y2="364" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-        <rect x="801" y="344" width="88" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="845" y="353" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">RPC: READ FILE</text>
-        <line x1="936" y1="400" x2="544" y2="400" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
-        <rect x="801" y="380" width="88" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="845" y="389" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ENCRYPTED DATA</text>
-        <path d="M 544 420 L 580 420 L 580 444 L 544 444" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-        <rect x="588" y="426" width="116" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="646" y="435" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">MAC + DECRYPT (HUK)</text>
-        <line x1="544" y1="484" x2="746" y2="484" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
-        <rect x="611" y="464" width="68" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="645" y="473" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">KEY HANDLE</text>
-        <path d="M 754 500 L 790 500 L 790 524 L 754 524" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-        <rect x="798" y="506" width="68" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="832" y="515" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ECDSA SIGN</text>
-        <line x1="746" y1="572" x2="124" y2="572" stroke="#bf4520" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#arrow-accent)"/>
-        <rect x="183" y="552" width="84" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="225" y="561" fill="#bf4520" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">R || S · 64 B</text>
-        <path d="M 124 584 L 160 584 L 160 608 L 124 608" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
-        <rect x="168" y="590" width="68" height="12" rx="2" fill="#f5f5f5"/>
-        <text x="202" y="599" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">DER ENCODE</text>
-        <rect x="48" y="72" width="144" height="56" rx="6" fill="#f5f5f5"/>
-        <rect x="48" y="72" width="144" height="56" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
-        <rect x="56" y="78" width="28" height="12" rx="2" fill="transparent" stroke="rgba(90,101,128,0.40)" stroke-width="0.8"/>
-        <text x="70" y="87" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">EL0</text>
-        <text x="120" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">keyvault CLI</text>
-        <text x="120" y="121" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">libkeyvault</text>
-        <rect x="258" y="72" width="144" height="56" rx="6" fill="#f5f5f5"/>
-        <rect x="258" y="72" width="144" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="266" y="78" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
-        <text x="280" y="87" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">EL1</text>
-        <text x="330" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">OP-TEE driver</text>
-        <text x="330" y="121" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Linux /dev/tee0</text>
-        <rect x="468" y="72" width="144" height="56" rx="6" fill="#f5f5f5"/>
-        <rect x="468" y="72" width="144" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
-        <rect x="476" y="78" width="36" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
-        <text x="494" y="87" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">S-EL1</text>
-        <text x="540" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">OP-TEE OS</text>
-        <text x="540" y="121" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">secure storage</text>
-        <rect x="678" y="72" width="144" height="56" rx="6" fill="#f5f5f5"/>
-        <rect x="678" y="72" width="144" height="56" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
-        <rect x="686" y="78" width="36" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
-        <text x="704" y="87" fill="#bf4520" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">S-EL0</text>
-        <text x="750" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Key Vault TA</text>
-        <text x="750" y="121" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">device key</text>
-        <rect x="868" y="72" width="144" height="56" rx="6" fill="#f5f5f5"/>
-        <rect x="868" y="72" width="144" height="56" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
-        <rect x="876" y="78" width="28" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.40)" stroke-width="0.8"/>
-        <text x="890" y="87" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">EL0</text>
-        <text x="940" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">tee-supplicant</text>
-        <text x="940" y="121" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">data.img</text>
-        <text x="560" y="652" fill="#4f5d75" font-size="13" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif" text-anchor="start">Only the 32-byte digest enters the Secure world;</text>
-        <text x="560" y="668" fill="#4f5d75" font-size="13" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif" text-anchor="start">only r || s leaves it. The private key stays in the TA.</text>
-        <line x1="40" y1="700" x2="1020" y2="700" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+                <line x1="110" y1="128" x2="110" y2="620" stroke="rgba(45,49,66,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="310" y1="128" x2="310" y2="620" stroke="rgba(45,49,66,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="510" y1="128" x2="510" y2="620" stroke="rgba(45,49,66,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="710" y1="128" x2="710" y2="620" stroke="rgba(45,49,66,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="910" y1="128" x2="910" y2="620" stroke="rgba(45,49,66,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+        <rect x="106" y="164" width="8" height="440" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="306" y="172" width="8" height="44" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="306" y="556" width="8" height="40" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="506" y="208" width="8" height="44" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="506" y="524" width="8" height="40" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="706" y="244" width="8" height="288" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <rect x="906" y="280" width="8" height="220" fill="rgba(45,49,66,0.06)" stroke="#4f5d75" stroke-width="0.8"/>
+        <line x1="114" y1="176" x2="306" y2="176" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="146" y="156" width="128" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="210" y="165" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SHA-256 DIGEST · 32 B</text>
+        <line x1="314" y1="212" x2="506" y2="212" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="378" y="192" width="64" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="410" y="201" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SMC: CALL</text>
+        <line x1="514" y1="248" x2="706" y2="248" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="574" y="228" width="72" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="610" y="237" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ENTER S-EL1</text>
+        <line x1="714" y1="284" x2="906" y2="284" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="770" y="264" width="80" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="810" y="273" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">INVOKE CMD 3</text>
+        <line x1="906" y1="328" x2="714" y2="328" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="762" y="308" width="96" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="810" y="317" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">OPEN KEY OBJECT</text>
+        <path d="M 714 356 L 750 356 L 750 380 L 714 380" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <rect x="758" y="362" width="132" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="824" y="371" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">READ FILE VIA RPC (2B)</text>
+        <line x1="714" y1="416" x2="906" y2="416" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="776" y="396" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="810" y="405" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">KEY HANDLE</text>
+        <path d="M 914 436 L 950 436 L 950 460 L 914 460" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="958" y="442" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="992" y="451" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ECDSA SIGN</text>
+        <line x1="906" y1="496" x2="714" y2="496" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="768" y="476" width="84" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="810" y="485" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">R || S · 64 B</text>
+        <line x1="706" y1="528" x2="514" y2="528" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="576" y="508" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="610" y="517" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SMC RETURN</text>
+        <line x1="506" y1="560" x2="314" y2="560" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="368" y="540" width="84" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="410" y="549" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">BACK TO LINUX</text>
+        <line x1="306" y1="592" x2="114" y2="592" stroke="#bf4520" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#arrow-accent)"/>
+        <rect x="170" y="572" width="80" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="210" y="581" fill="#bf4520" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">R || S → DER</text>
+        <rect x="38" y="72" width="144" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="38" y="72" width="144" height="56" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+        <rect x="46" y="78" width="28" height="12" rx="2" fill="transparent" stroke="rgba(90,101,128,0.40)" stroke-width="0.8"/>
+        <text x="60" y="87" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">EL0</text>
+        <text x="110" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">keyvault CLI</text>
+        <text x="110" y="121" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">libkeyvault</text>
+        <rect x="238" y="72" width="144" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="238" y="72" width="144" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="246" y="78" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="260" y="87" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">EL1</text>
+        <text x="310" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">OP-TEE driver</text>
+        <text x="310" y="121" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Linux /dev/tee0</text>
+        <rect x="438" y="72" width="144" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="438" y="72" width="144" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="446" y="78" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="460" y="87" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">EL3</text>
+        <text x="510" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">BL31</text>
+        <text x="510" y="121" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">SPD opteed</text>
+        <rect x="638" y="72" width="144" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="638" y="72" width="144" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="646" y="78" width="36" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="664" y="87" fill="#5a6580" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">S-EL1</text>
+        <text x="710" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">OP-TEE OS</text>
+        <text x="710" y="121" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">secure storage</text>
+        <rect x="838" y="72" width="144" height="56" rx="6" fill="#f5f5f5"/>
+        <rect x="838" y="72" width="144" height="56" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <rect x="846" y="78" width="36" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
+        <text x="864" y="87" fill="#bf4520" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">S-EL0</text>
+        <text x="910" y="106" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Key Vault TA</text>
+        <text x="910" y="121" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">device key</text>
+        <text x="40" y="652" fill="#4f5d75" font-size="13" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif" text-anchor="start">Only the 32-byte digest enters the Secure world and only r || s leaves it.</text>
+        <text x="40" y="668" fill="#4f5d75" font-size="13" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif" text-anchor="start">Every crossing between Linux and OP-TEE passes through BL31 at EL3.</text>
+        <line x1="40" y1="700" x2="1040" y2="700" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
         <text x="40" y="720" fill="#4f5d75" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
         <line x1="120" y1="716" x2="140" y2="716" stroke="#4f5d75" stroke-width="1.2"/>
         <text x="148" y="719" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">call</text>
         <line x1="204" y1="716" x2="224" y2="716" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4"/>
         <text x="232" y="719" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">return</text>
-        <line x1="300" y1="716" x2="320" y2="716" stroke="#bf4520" stroke-width="1.2" stroke-dasharray="5,4"/>
-        <text x="328" y="719" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">signature back to caller</text>
+        <line x1="300" y1="716" x2="320" y2="716" stroke="#2e5aa8" stroke-width="1.2"/>
+        <text x="328" y="719" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">detail in 2b</text>
+        <line x1="428" y1="716" x2="448" y2="716" stroke="#bf4520" stroke-width="1.2" stroke-dasharray="5,4"/>
+        <text x="456" y="719" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">signature to caller</text>
       </svg>
     </div>
-    <p class="nav"><a href="part-b-architecture.html">1 · Architecture</a><a href="part-b-sign-flow.html">2 · Sign flow</a><a href="part-b-key-lifecycle.html">3 · Key lifecycle</a><a href="part-b-secure-boot.html">4 · Secure boot</a></p>
+    <p class="nav"><a href="part-b-architecture.html">1 · Architecture</a><a href="part-b-sign-flow.html">2 · Sign flow</a><a href="part-b-rpc.html">2b · RPC</a><a href="part-b-key-lifecycle.html">3 · Key lifecycle</a><a href="part-b-secure-boot.html">4 · Secure boot</a></p>
   </div>
 </body>
 </html>
