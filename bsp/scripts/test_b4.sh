@@ -118,24 +118,6 @@ check_signature() {
         fail "$1 over changed data: unexpected openssl error: $out"
 }
 
-# run_boot NAME COMMANDFILE [DIR]: one boot in DIR (default $BIN) that runs the
-# commands. Sets $con and $sec to its console and OP-TEE logs, keeps copies in
-# $WORK, and checks that it ended with a clean power-off and without a panic.
-run_boot() {
-    local name=$1 cmds=$2 dir=${3:-$BIN}
-
-    : >"$dir/console.log"
-    : >"$dir/secure.log"
-    B4_CMDS=$cmds BIN=$dir ./b4.exp | grep '^B4:'
-    [ "${PIPESTATUS[0]}" -eq 0 ] || fail "boot $name: boot script failed"
-    con=$(read_log "$dir/console.log")
-    sec=$(read_log "$dir/secure.log")
-    printf '%s\n' "$con" >"$WORK/$name.console.log"
-    printf '%s\n' "$sec" >"$WORK/$name.secure.log"
-    check "console of boot $name" "$con" 'reboot: Power down'
-    check_no_panic "$con" "$sec"
-}
-
 fresh_disk
 run_boot first "$B4_CMDS"
 

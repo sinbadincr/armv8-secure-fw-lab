@@ -173,7 +173,7 @@ US3 = B5, US4 = B3, US5 = B6.
 
 ### Tests for User Story 4 ⚠️ (write first, must fail)
 
-- [ ] T049 [US4] Write `bsp/scripts/b3.exp` and `bsp/scripts/test_b3.sh`: sysfs `abi_version` = `1.0`, `firmware_version` = `bsp/VERSION`, `platform_id` = `QEMU rev 1`; debugfs `raw_call` with an undefined SiP ID returns `w0=0xffffffff` and the system keeps running; a run with the DT node disabled (test-only TF-A build flag) shows no driver probe and still boots
+- [X] T049 [US4] Write `bsp/scripts/b3.exp` and `bsp/scripts/test_b3.sh`: sysfs `abi_version` = `1.0`, `firmware_version` = `bsp/VERSION`, `platform_id` = `QEMU rev 1`; debugfs `raw_call` with an undefined SiP ID returns `w0=0xffffffff` and the system keeps running; a run with the DT node disabled (test-only TF-A build flag) shows no driver probe and still boots; the disabled run uses `NONODE_BIN`, the directory made by a `bin-nonode` target in `bsp/Makefile` (T052: TF-A built with `SKV_DT_NODE=0`, so only its BL2 differs; with `TBB=1` a FIP of its own)
 
 ### Implementation for User Story 4
 

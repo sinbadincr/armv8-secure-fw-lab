@@ -51,7 +51,7 @@ firmware {
 | `/sys/bus/platform/devices/firmware:skv-platform/abi_version` | `1.0\n` |
 | `.../firmware_version` | `MAJOR.MINOR.PATCH\n` |
 | `.../platform_id` | `QEMU rev 1\n` |
-| `/sys/kernel/debug/skv_platform/raw_call` (test only) | write a hex function ID; read back `w0..w3` in hex |
+| `/sys/kernel/debug/skv_platform/raw_call` (test only) | write a hex function ID; read back `w0=0x%08x w1=0x%08x w2=0x%08x w3=0x%08x`. Only IDs of the SiP range (OEN 2, fast) are accepted: others, and input that is not a hex 32-bit number, fail the write |
 
 The sysfs device name depends on how the DT node is populated; the exact path is fixed in
 `docs/SIP_SMC_ABI.md` once verified on the running system.

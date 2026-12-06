@@ -36,6 +36,25 @@ fresh_disk() {
     mke2fs -q -t ext4 -F "$DISK" 64M || fail "cannot create $DISK"
 }
 
+# run_boot NAME COMMANDFILE [DIR]: one boot in DIR (default $BIN) that runs the
+# shell commands of COMMANDFILE with the expect driver $DRIVER (default b4.exp).
+# Sets $con and $sec to its console and OP-TEE logs, keeps copies in $WORK, and
+# checks that it ended with a clean power-off and without a panic.
+run_boot() {
+    local name=$1 cmds=$2 dir=${3:-$BIN}
+
+    : >"$dir/console.log"
+    : >"$dir/secure.log"
+    B4_CMDS=$cmds BIN=$dir ./"${DRIVER:-b4.exp}" | grep "^$TAG:"
+    [ "${PIPESTATUS[0]}" -eq 0 ] || fail "boot $name: boot script failed"
+    con=$(read_log "$dir/console.log")
+    sec=$(read_log "$dir/secure.log")
+    printf '%s\n' "$con" >"$WORK/$name.console.log"
+    printf '%s\n' "$sec" >"$WORK/$name.secure.log"
+    check "console of boot $name" "$con" 'reboot: Power down'
+    check_no_panic "$con" "$sec"
+}
+
 # check NAME TEXT REGEX: REGEX (extended) must match a line of TEXT.
 check() {
     grep -qE -- "$3" <<<"$2" || fail "missing ($1): $3"

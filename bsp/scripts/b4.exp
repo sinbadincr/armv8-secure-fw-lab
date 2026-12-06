@@ -14,8 +14,15 @@ set timeout 300
 log_user 1
 log_file -noappend "$env(BIN)/console.log"
 
+# The test that drives it names itself in the failure line (b3.exp sets DRV_TAG).
+set tag B4
+if {[info exists env(DRV_TAG)]} {
+    set tag $env(DRV_TAG)
+}
+
 proc fail {msg} {
-    puts "\nB4: FAIL $msg"
+    global tag
+    puts "\n$tag: FAIL $msg"
     exit 1
 }
 
