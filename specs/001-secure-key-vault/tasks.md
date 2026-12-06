@@ -167,7 +167,7 @@ US3 = B5, US4 = B3, US5 = B6.
 
 ### Verification and contracts for User Story 4
 
-- [ ] T046 [US4] Verify per research R-03: SMCCC DEN0028 SiP OEN, fast/SMC32 bits, UID (`0xFF01`) and revision (`0xFF03`) numbers, `NOT_SUPPORTED` = -1; TF-A `lts-v2.14.14` `runtime_svc.h`/`smccc.h` macro names; no existing SiP service in `plat/qemu`; record in `docs/SIP_SMC_ABI.md` sources section
+- [X] T046 [US4] Verify per research R-03: SMCCC DEN0028 SiP OEN, fast/SMC32 bits, UID (`0xFF01`) and revision (`0xFF03`) numbers, `NOT_SUPPORTED` = -1; TF-A `lts-v2.14.14` `runtime_svc.h`/`smccc.h` macro names; no existing SiP service in `plat/qemu`; record in `docs/SIP_SMC_ABI.md` sources section
 - [ ] T047 [US4] Verify per research R-04: QEMU BL2 DT fix-up in `qemu_bl2_setup.c` edits the DTB in place and U-Boot passes it to Linux unchanged (compare `/proc/device-tree/psci` with TF-A's node on a B1 boot)
 - [ ] T048 [US4] Publish `docs/SIP_SMC_ABI.md` from `specs/001-secure-key-vault/contracts/sip-smc-abi.md` with the fixed UID value and verified sysfs paths (data-model.md Platform service.Function ID, Platform service.Result, Platform service.Unknown ID)
 
