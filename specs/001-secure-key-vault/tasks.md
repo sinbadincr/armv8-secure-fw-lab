@@ -217,7 +217,7 @@ US3 = B5, US4 = B3, US5 = B6.
 
 - [X] T064 [P] Update `README.md`: B3–B6 status, new components (Mbed TLS), build/run commands (`provision-device.sh`, `gen-test-keys.sh`, `TBB`), links to `docs/SIP_SMC_ABI.md`, `docs/KEYVAULT_API.md`, `docs/THREAT_MODEL.md`
 - [X] T065 [P] Check every patch for SPDX headers and preserved license headers (Principle III) and every new file under `bsp/keyvault/` for an SPDX line
-- [ ] T066 Walk through `specs/001-secure-key-vault/quickstart.md` by hand on a clean build and fix any step that differs (SC-005: provision and first signature within 5 minutes)
+- [X] T066 Walk through `specs/001-secure-key-vault/quickstart.md` by hand on a clean build and fix any step that differs (SC-005: provision and first signature within 5 minutes)
 - [ ] T067 Update the traceability table in `specs/001-secure-key-vault/plan.md` with the final test names and confirm every requirement R1–R6 maps to a passing test (SC-009)
 
 ---
