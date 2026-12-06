@@ -137,7 +137,7 @@ US3 = B5, US4 = B3, US5 = B6.
 ### Verification for User Story 3
 
 - [X] T035 [US3] Verify per research R-09: Mbed TLS version required by TF-A `lts-v2.14` (`docs/getting_started/prerequisites.rst`), how `plat/qemu` builds the ROTPK hash from `ROT_KEY`, `PLAT_QEMU_FIP_BASE`, that pflash unit 0 is secure-only with `secure=on`; record in `docs/design/secure-boot.md`
-- [ ] T036 [US3] Verify per research R-10: current `plat_get_nv_ctr`/`plat_set_nv_ctr` in `plat/qemu/common/qemu_trusted_boot.c`, CFI command set of QEMU `hw/block/pflash_cfi01.c` vs TF-A's CFI driver, when TF-A updates NV counters during authentication; record in `docs/design/nv-counters.md`
+- [X] T036 [US3] Verify per research R-10: current `plat_get_nv_ctr`/`plat_set_nv_ctr` in `plat/qemu/common/qemu_trusted_boot.c`, CFI command set of QEMU `hw/block/pflash_cfi01.c` vs TF-A's CFI driver, when TF-A updates NV counters during authentication; record in `docs/design/nv-counters.md`
 
 ### Tests for User Story 3 ⚠️ (write first, must fail)
 
@@ -149,7 +149,7 @@ US3 = B5, US4 = B3, US5 = B6.
 - [ ] T039 [P] [US3] Write `bsp/scripts/gen-test-keys.sh` generating ROT, trusted-world, non-trusted-world and content keys into `bsp/out/test-keys/` (refuse to overwrite; never under version control) (data-model.md Firmware image.Keys)
 - [ ] T040 [US3] Add `TBB=1` build mode in `bsp/Makefile`: TF-A with `TRUSTED_BOARD_BOOT=1 GENERATE_COT=1 MBEDTLS_DIR`, key paths, `TFW_NVCTR_VAL`/`NTFW_NVCTR_VAL` from `SKV_SECURITY_VERSION`, each flag explained (data-model.md Firmware image.Certificates, Firmware image.ROTPK, Anti-rollback counter.Source of image value)
 - [ ] T041 [US3] Add a `flash` target in `bsp/Makefile` assembling `bsp/out/bin/flash.bin` (BL1 at 0, FIP at the verified FIP offset, NV counter sector at the end) and switch `QEMU_FLAGS` to `-drive if=pflash,unit=0,format=raw,file=flash.bin` when `TBB=1` (data-model.md Firmware image.Flash image)
-- [ ] T042 [US3] Write TF-A patch `bsp/patches/tf-a/0003-plat-qemu-persist-NV-counters-in-secure-flash.patch` implementing `plat_get_nv_ctr`/`plat_set_nv_ctr` on the reserved flash sector, monotonic only (data-model.md Anti-rollback counter.Trusted FW counter, Anti-rollback counter.Non-trusted FW counter, Anti-rollback counter.Update)
+- [ ] T042 [US3] Write TF-A patch `bsp/patches/tf-a/0003-plat-qemu-persist-NV-counters-in-secure-flash.patch` implementing `plat_get_nv_ctr`/`plat_set_nv_ctr` on the reserved flash sector, monotonic only (data-model.md Anti-rollback counter.Trusted FW counter, Anti-rollback counter.Non-trusted FW counter, Anti-rollback counter.Update); also map the last flash sector device/read-write in BL1 and BL2 (the flash is cacheable read-only today) and keep two copies of each counter for power loss (`docs/design/nv-counters.md`, T036)
 - [ ] T043 [US3] Extend `bsp/scripts/provision-device.sh` to initialize the NV counter sector in `flash.bin` to 0
 - [ ] T044 [US3] Add `test-tamper` and `test-rollback` helper targets in `bsp/Makefile` used by `test_b5.sh`; run `./bsp/dock make -C bsp TBB=1 test` and fix until B1, B4 and B5 checks pass with TBB enabled
 - [ ] T045 [P] [US3] Finish `docs/design/secure-boot.md` and `docs/design/nv-counters.md`; document the NV counter maximum behavior in `docs/design/nv-counters.md`; add secure boot threats and the "chain ends at BL33, kernel not verified" limitation to `docs/THREAT_MODEL.md`
