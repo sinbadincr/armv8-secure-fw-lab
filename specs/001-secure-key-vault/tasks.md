@@ -89,9 +89,9 @@ US3 = B5, US4 = B3, US5 = B6.
 - [X] T021 [US1] Implement `bsp/keyvault/lib/keyvault.c` and `bsp/keyvault/lib/include/keyvault.h` per `contracts/libkeyvault.md` (data-model.md Signature request.Input to library), soname `libkeyvault.so.1`, TA major-version check in `kv_open`
 - [X] T022 [US1] Implement the CLI `bsp/keyvault/cli/keyvault.c` per `contracts/keyvault-cli.md` (commands, PEM/DER output, exit codes)
 - [X] T023 [US1] Add Buildroot package `bsp/br-ext/package/keyvault/` (`Config.in`, `keyvault.mk`) building TA against `LAB_TA_DEV_KIT_DIR`, installing `<uuid>.ta` to `/lib/optee_armtz/`, the library, the CLI and the test helper `kv-probe` (T015, to `/usr/libexec/keyvault/`; build it against `libteec` only); enable it in `bsp/configs/buildroot_defconfig` and `bsp/br-ext/Config.in`
-- [ ] T024 [US1] Build and run `./bsp/dock make -C bsp test`; fix until `test_b4.sh` sign checks, export sweep and `keyvault-unit` pass and SC-006 (< 1 s per sign) holds
+- [X] T024 [US1] Build and run `./bsp/dock make -C bsp test`; fix until `test_b4.sh` sign checks, export sweep and `keyvault-unit` pass and SC-006 (< 1 s per sign) holds
 - [X] T025 [P] [US1] Write `docs/THREAT_MODEL.md`: attacker (root on Linux, physical access to storage), assets (device key, firmware integrity), threats and mitigations for the signing path (FR-020), including that corrupt storage is deleted (the device then looks unprovisioned) and that an older copy of the storage is accepted
-- [ ] T068 [US1] Add a concurrency check to `bsp/scripts/test_b4.sh`: 4 parallel `keyvault sign` runs on different files, all signatures verify on the host (spec edge case "many applications sign at the same time")
+- [X] T068 [US1] Add a concurrency check to `bsp/scripts/test_b4.sh`: 4 parallel `keyvault sign` runs on different files, all signatures verify on the host (spec edge case "many applications sign at the same time")
 - [X] T026 [P] [US1] Write `docs/design/pkcs11-vs-keyvault.md` comparing with OP-TEE's PKCS#11 TA and explaining the choice (FR-022)
 
 **Checkpoint**: Signing works within one boot; MVP demonstrable

@@ -44,7 +44,7 @@ and was not assessed for them), and the host running QEMU.
 | T8 | Make the device sign with a different key | A, B | A key can be created only if none exists (`PROVISION` does not overwrite). Replacing it needs T4, T6 plus `provision`, or T7 | See T4, T6, T7 |
 | T9 | Stop the service | A | Not prevented: root can stop `tee-supplicant`, fill the disk, or delete storage. With the supplicant stopped, requests fail at once with `KV_ERR_TEE` instead of hanging (our Linux patch; *tested*). A TA crash (unexpected storage failure) is reported as `KV_ERR_INTERNAL` | Availability is not a goal |
 | T10 | Malformed or oversized requests | A | The TA checks parameter types and sizes before use and copies inputs into its own memory. *Tested*: export sweep and the size cases of `kv-probe` | None known |
-| T11 | Concurrent requests corrupt state | A | The TA is single instance and serializes commands. Test planned: four parallel signatures (T068) | None known |
+| T11 | Concurrent requests corrupt state | A | The TA is single instance and serializes commands. *Tested*: four parallel signatures all verify (T068) | None known |
 | T12 | Modified firmware reads the key | C | **Planned (B5):** verified boot chain from a vendor root key, version check against rollback | Until B5, no boot stage is authenticated |
 
 ## What a verifier must know

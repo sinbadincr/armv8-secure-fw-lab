@@ -42,6 +42,11 @@ dump data.sig
 dump stdin.sig
 dump empty.sig
 
+# Four applications sign at the same time, each its own file.
+for i in 1 2 3 4; do dd if=/dev/urandom of=par$i bs=1024 count=2 2>/dev/null; done
+for i in 1 2 3 4; do (keyvault sign -i par$i -o par$i.sig; echo PAR$i rc=$?) & done; wait
+for i in 1 2 3 4; do dump par$i; dump par$i.sig; done
+
 # Export sweep (needs the key made above): kv-probe checks every TA command ID
 # and parameter types against contracts/keyvault-ta.md.
 /usr/libexec/keyvault/kv-probe; echo PROBE rc=$?
@@ -118,7 +123,8 @@ check console "$con" '^SIGN-EMPTY rc=0$'
 sign_cs=$(sed -n 's/^SIGN-CS=\([0-9]*\)$/\1/p' <<<"$con" | sort -n | head -n 1)
 [ "${sign_cs:-100000}" -lt 100 ] || fail "fastest of 3 signatures took ${sign_cs:-too long} centiseconds (limit 100)"
 
-for f in data pub.pem pub.der data.sig stdin.sig empty.sig; do
+for f in data pub.pem pub.der data.sig stdin.sig empty.sig \
+    par1 par1.sig par2 par2.sig par3 par3.sig par4 par4.sig; do
     fetch "$f"
 done
 : >"$WORK/empty"
@@ -133,6 +139,10 @@ fi
 check_signature data.sig data
 check_signature stdin.sig data
 check_signature empty.sig empty
+for i in 1 2 3 4; do
+    check console "$con" "^PAR$i rc=0\$"
+    check_signature par$i.sig par$i
+done
 
 # Export sweep.
 check console "$con" '^PROBE rc=0$'
