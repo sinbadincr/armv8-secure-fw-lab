@@ -78,14 +78,17 @@ No violations; Complexity Tracking is empty.
 
 ### Requirement traceability
 
-| Req | Release | Automated test (pattern) | Named deliverables |
-|-----|---------|--------------------------|--------------------|
-| R1 | B1 (done) | `test_b1.sh` boot stages + xtest smoke | `bsp/Makefile`, `bsp/docker/` |
-| R4 | B3 | `test_b3.sh`: sysfs values match ABI doc; unknown FID → `-1`; driver absent without DT node | `docs/SIP_SMC_ABI.md`, TF-A + Linux patches, DT binding |
-| R2 | B4 | `test_b4.sh`: provision, sign, host `openssl dgst -verify`; tamper check; export-attempt sweep | `docs/KEYVAULT_API.md`, `docs/THREAT_MODEL.md`, PKCS#11 design note |
-| R3 | B4 | `test_b4.sh`: same pubkey across `BOOTS` boots (2 by default, 10 at the release gate); clone to other device secret → error; altered storage → error | device-binding design note |
-| R5 | B5 | `test_b5.sh`: signed image boots; tampered BL2/BL31/BL32/BL33 rejected; lower NV counter rejected; foreign key rejected | `bsp/scripts/gen-test-keys.sh`, NV counter design note |
-| R6 | B6 | CI runs full suite; `make -C bsp test REPEAT=10` | release workflow, release notes, artifacts |
+| Req | Release | Automated test (final names) | Named deliverables | Result |
+|-----|---------|------------------------------|--------------------|--------|
+| R1 | B1 | `test_b1.sh`: every boot stage, OP-TEE found, `xtest` smoke set, power-off; also run on every secure boot build | `bsp/Makefile`, `bsp/docker/`, `.github/workflows/ci.yml` | pass |
+| R4 | B3 | `test_b3.sh`: sysfs values match the ABI document, UID, revision, version and platform id through `raw_call`, undefined and SMC64 function IDs return `SMC_UNK`, IDs outside the SiP range refused, driver absent without the DT node (`bin-nonode`) | `docs/SIP_SMC_ABI.md`, TF-A patches 0001 and 0002, Linux patches 0002-0004 | pass |
+| R2 | B4 | `test_b4.sh`: no key gives exit 2, provision `created` then `exists`, signatures of a file, of stdin and of an empty file verify with host `openssl` and fail after one byte changes, four parallel signatures, export sweep of the TA (`kv-probe`, command IDs 0-255 and parameter types), format of the TA log lines, supplicant down gives exit 5; `make keyvault-unit` (SHA-256 vectors, DER and PEM against OpenSSL) | `docs/KEYVAULT_API.md`, `docs/THREAT_MODEL.md`, `docs/design/pkcs11-vs-keyvault.md` | pass |
+| R3 | B4 | `test_b4.sh`: same public key after every one of `BOOTS` boots (2 by default, 10 at the release gate), storage cloned to an instance with another device secret gives exit 3 then 2, altered key object gives exit 3 then 2 and `provision` makes a new key, `POWER_CUTS` power cuts while provisioning leave a whole key or none | `docs/design/device-binding.md`, OP-TEE patch 0001, `bsp/scripts/provision-device.sh` | pass |
+| R5 | B5 | `test_b5.sh`: valid image boots; one changed byte in BL2, BL31, BL32 or BL33, and an image signed by another root key, do not boot, with the stage and image named; a lower security version is refused after a higher one booted (`rollback`) | `bsp/scripts/gen-test-keys.sh`, `docs/design/secure-boot.md`, `docs/design/nv-counters.md`, TF-A patches 0003 and 0004 | pass |
+| R6 | B6 | `ci.yml` runs `make -C bsp test` on every change; `release.yml` runs `make -C bsp test REPEAT=10 BOOTS=10` on a tag | `.github/workflows/`, `docs/releases/` | workflows written; the 10-run gate (T063) and a run on GitHub (T057, T071) are pending |
+
+SC-009 holds for R1-R5 by passing tests (`make -C bsp test`, run 2026-12-06 on the default
+secure boot build); R6 is mapped to named deliverables until its gate has run.
 
 ## Project Structure
 
