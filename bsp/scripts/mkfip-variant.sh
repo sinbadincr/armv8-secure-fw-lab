@@ -12,7 +12,8 @@
 # platform ("make TBB=1 -n tf-a" shows them).
 #
 # Env: TFA_OUT (TF-A build directory, with bl2.bin, bl31.bin and the tools),
-#      OPTEE_OUT, UBOOT_OUT, TEST_KEYS.
+#      OPTEE_OUT, UBOOT_OUT, TEST_KEYS; BL2_BIN to take another BL2 than
+#      $TFA_OUT/bl2.bin.
 set -eu
 
 [ $# -eq 3 ] || { echo "usage: mkfip-variant.sh OUTDIR SECURITY_VERSION ROT_KEY" >&2; exit 2; }
@@ -21,6 +22,7 @@ out=$1 version=$2 rot_key=$3
 
 mkdir -p "$out"
 tee=$OPTEE_OUT/core
+bl2=${BL2_BIN:-$TFA_OUT/bl2.bin}
 
 "$TFA_OUT/tools/cert_create/cert_create" \
     --tos-fw-extra1 "$tee/tee-pager_v2.bin" \
@@ -41,7 +43,7 @@ tee=$OPTEE_OUT/core
     --nt-fw-key "$TEST_KEYS/bl33_key.pem" \
     --nt-fw-cert "$out/nt_fw_content.crt" \
     --nt-fw-key-cert "$out/nt_fw_key.crt" \
-    --tb-fw "$TFA_OUT/bl2.bin" \
+    --tb-fw "$bl2" \
     --soc-fw "$TFA_OUT/bl31.bin" \
     --tos-fw "$tee/tee-header_v2.bin" \
     --nt-fw "$UBOOT_OUT/u-boot.bin" >/dev/null
@@ -57,7 +59,7 @@ tee=$OPTEE_OUT/core
     --tos-fw-key-cert "$out/tos_fw_key.crt" \
     --nt-fw-cert "$out/nt_fw_content.crt" \
     --nt-fw-key-cert "$out/nt_fw_key.crt" \
-    --tb-fw "$TFA_OUT/bl2.bin" \
+    --tb-fw "$bl2" \
     --soc-fw "$TFA_OUT/bl31.bin" \
     --tos-fw "$tee/tee-header_v2.bin" \
     --nt-fw "$UBOOT_OUT/u-boot.bin" \

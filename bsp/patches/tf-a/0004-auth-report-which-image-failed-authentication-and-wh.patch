@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: mtriSE <mtri0162@gmail.com>
 Date: Sun, 6 Dec 2026 17:13:13 +0700
-Subject: [PATCH 4/4] auth: report which image failed authentication and why
+Subject: [PATCH] auth: report which image failed authentication and why
 
 A failed authentication ends with "Failed to load image id N (-80)", which
 names neither the image nor the reason, and a rollback looks the same as a

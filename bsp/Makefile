@@ -169,6 +169,8 @@ u-boot: $(UBOOT_OUT)/.config
 # BL33:               U-Boot, loaded at NS_IMAGE_OFFSET = 0x60000000.
 # QEMU_USE_GIC_DRIVER=QEMU_GICV3: matches gic-version=3.
 # BUILD_STRING:      shown after the version ("v2.14.14(debug):<commit>").
+# SKV_VER_*:         the product version of bsp/VERSION, which the SiP platform service
+#                     (patches/tf-a/0001) returns to Linux.
 # "all fip": also build the FIP container (used for Trusted Board Boot in B5).
 #
 # TBB=1: Trusted Board Boot (secure boot, B5). Every image in the FIP gets a
@@ -200,7 +202,9 @@ TFA_FLAGS := -C $(TFA_SRC) BUILD_BASE=$(TFA_BUILD) \
 	BL32_RAM_LOCATION=tdram \
 	BL33=$(UBOOT_OUT)/u-boot.bin \
 	QEMU_USE_GIC_DRIVER=QEMU_GICV3 \
-	BUILD_STRING=$(call src_rev,trusted-firmware-a)
+	BUILD_STRING=$(call src_rev,trusted-firmware-a) \
+	SKV_VER_MAJOR=$(SKV_VER_MAJOR) SKV_VER_MINOR=$(SKV_VER_MINOR) \
+	SKV_VER_PATCH=$(SKV_VER_PATCH)
 ifeq ($(TBB),1)
 TFA_FLAGS += TRUSTED_BOARD_BOOT=1 GENERATE_COT=1 \
 	MBEDTLS_DIR=$(MBEDTLS_DIR) \
@@ -351,6 +355,32 @@ else
 	ln -sf $(OPTEE_CLONE_OUT)/core/tee-pageable_v2.bin $(BIN_CLONE)/bl32_extra2.bin
 endif
 
+# A build for the negative test of the platform service (test_b3.sh): the same
+# images, but BL2 does not add the firmware/skv-platform node (SKV_DT_NODE=0), so
+# the Linux driver must not probe. Only BL2 is built again, in its own directory.
+# With TBB=1 the FIP gets BL2 and new certificates, in a flash.bin of its own.
+BIN_NONODE   := $(OUT)/bin-nonode
+TFA_NONODE   := $(OUT)/tf-a-nonode$(if $(filter 1,$(TBB)),-tbb)
+BL2_NONODE   := $(TFA_NONODE)/qemu/$(if $(filter 1,$(DEBUG)),debug,release)/bl2.bin
+
+.PHONY: bin-nonode
+bin-nonode: bin
+	$(MAKE) $(TFA_FLAGS) BUILD_BASE=$(TFA_NONODE) SKV_DT_NODE=0 bl2
+	mkdir -p $(BIN_NONODE)
+	for f in Image rootfs.cpio.gz; do \
+		ln -sf $(BIN)/$$f $(BIN_NONODE)/$$f; \
+	done
+ifeq ($(TBB),1)
+	TFA_OUT=$(TFA_OUT) OPTEE_OUT=$(OPTEE_OUT) UBOOT_OUT=$(UBOOT_OUT) TEST_KEYS=$(TEST_KEYS) BL2_BIN=$(BL2_NONODE) \
+		./scripts/mkfip-variant.sh $(BIN_NONODE)/fip $(SKV_SECURITY_VERSION) $(TEST_KEYS)/rot_key.pem
+	./scripts/mkflash.sh $(TFA_OUT)/bl1.bin $(BIN_NONODE)/fip/fip.bin $(BIN_NONODE)/flash.bin
+else
+	for f in bl1.bin bl31.bin bl32.bin bl32_extra1.bin bl32_extra2.bin bl33.bin; do \
+		ln -sf $(BIN)/$$f $(BIN_NONODE)/$$f; \
+	done
+	ln -sf $(BL2_NONODE) $(BIN_NONODE)/bl2.bin
+endif
+
 ################################################################################
 # Run
 ################################################################################
@@ -410,11 +440,11 @@ TEST_SCRIPTS ?= $(sort $(wildcard $(CURDIR)/scripts/test_b*.sh))
 REPEAT       ?= 1
 BOOTS        ?=
 
-test: bin bin-clone data-img $(if $(filter 1,$(TBB)),b5-images)
+test: bin bin-clone bin-nonode data-img $(if $(filter 1,$(TBB)),b5-images)
 	@case '$(REPEAT)' in ''|*[!0-9]*) n=0 ;; *) n='$(REPEAT)' ;; esac; \
 	[ "$$n" -ge 1 ] || { echo "test: REPEAT must be a positive number"; exit 1; }; \
 	[ -n '$(strip $(TEST_SCRIPTS))' ] || { echo "test: no test scripts"; exit 1; }; \
-	export BIN='$(BIN)' CLONE_BIN='$(BIN_CLONE)' QEMU_FLAGS='$(QEMU_FLAGS)' BOOTS='$(BOOTS)' TBB='$(TBB)' B5_DIR='$(B5_DIR)' FIPTOOL='$(FIPTOOL)'; \
+	export BIN='$(BIN)' CLONE_BIN='$(BIN_CLONE)' NONODE_BIN='$(BIN_NONODE)' QEMU_FLAGS='$(QEMU_FLAGS)' BOOTS='$(BOOTS)' TBB='$(TBB)' B5_DIR='$(B5_DIR)' FIPTOOL='$(FIPTOOL)'; \
 	i=1; while [ $$i -le $$n ]; do \
 		[ $$n -eq 1 ] || echo "test: run $$i/$$n"; \
 		failed=; \
