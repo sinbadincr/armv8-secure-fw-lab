@@ -5,8 +5,10 @@
 # Run inside the build container:   ./bsp/dock make -C bsp [target]
 #
 # Every component is built out of tree into out/, so third_party/ (the pinned
-# upstream submodules) stays clean. Flags follow the OP-TEE reference build
-# (OP-TEE/build qemu_v8.mk, tag 4.11.0); each one is explained where it is set.
+# upstream submodules) stays clean. TF-A, OP-TEE OS and Linux are built from
+# patched git worktrees in out/src/ (see patches/README.md). Flags follow the
+# OP-TEE reference build (OP-TEE/build qemu_v8.mk, tag 4.11.0); each one is
+# explained where it is set.
 
 ifndef BSP_CONTAINER
 $(error Run this inside the build container: ./bsp/dock make -C bsp $(MAKECMDGOALS))
@@ -16,11 +18,17 @@ ROOT   := $(abspath $(CURDIR)/..)
 TP     := $(ROOT)/third_party
 OUT    := $(CURDIR)/out
 BIN    := $(OUT)/bin
+SRC    := $(OUT)/src
 JOBS   ?= $(shell nproc)
 ifeq ($(JOBS),)
 JOBS   := $(shell nproc)
 endif
 DEBUG  ?= 1
+# OP-TEE is built with optimization by default, apart from DEBUG above:
+# DEBUG=1 would make OP-TEE use -O0, and a signature then takes 1.2 s or more on
+# QEMU, over the 1 s of spec SC-006 (docs/design/keyvault-ta.md, "Signing time").
+# Use OPTEE_DEBUG=1 to debug OP-TEE with gdb.
+OPTEE_DEBUG ?= 0
 SMP    ?= 2
 
 # One toolchain for everything (installed in the container, see docker/Dockerfile).
@@ -34,8 +42,40 @@ CROSS_COMPILE := aarch64-none-linux-gnu-
 src_rev = $(shell git -C $(TP)/$(1) rev-parse --short=12 HEAD)
 mk_var  = $(shell sed -n 's/^$(2)[[:space:]]*[:?]*=[[:space:]]*//p' $(TP)/$(1))
 
-.PHONY: all optee-os u-boot tf-a buildroot linux bin run debug test clean
+# Product version and security version (anti-rollback counter), from VERSION.
+version_var = $(shell sed -n 's/^$(1)=//p' $(CURDIR)/VERSION)
+PRODUCT_VERSION      := $(call version_var,PRODUCT_VERSION)
+SKV_SECURITY_VERSION := $(call version_var,SECURITY_VERSION)
+version_words        := $(subst ., ,$(PRODUCT_VERSION))
+SKV_VER_MAJOR        := $(word 1,$(version_words))
+SKV_VER_MINOR        := $(word 2,$(version_words))
+SKV_VER_PATCH        := $(word 3,$(version_words))
+ifneq ($(words $(version_words) $(SKV_SECURITY_VERSION)),4)
+$(error VERSION must set PRODUCT_VERSION=MAJOR.MINOR.PATCH and SECURITY_VERSION=n)
+endif
+
+.PHONY: all optee-os u-boot tf-a buildroot linux bin run debug test checkpatch keyvault-unit clean
 all: bin
+
+################################################################################
+# Patched upstream sources
+################################################################################
+# scripts/apply-patches.sh keeps out/src/<component> equal to the pinned
+# submodule commit plus patches/<component>/*.patch. It does nothing when
+# neither changed, so these targets can run on every build.
+TFA_SRC   := $(SRC)/tf-a
+OPTEE_SRC := $(SRC)/optee_os
+LINUX_SRC := $(SRC)/linux
+
+.PHONY: patch-tf-a patch-optee-os patch-linux
+patch-tf-a:
+	./scripts/apply-patches.sh tf-a
+
+patch-optee-os:
+	./scripts/apply-patches.sh optee_os
+
+patch-linux:
+	./scripts/apply-patches.sh linux
 
 ################################################################################
 # OP-TEE OS (BL32): the Secure EL1 trusted OS
@@ -44,19 +84,19 @@ all: bin
 # CFG_ARM64_core=y:   the core runs in AArch64 S-EL1.
 # CFG_USER_TA_TARGETS=ta_arm64: only build the 64-bit TA dev kit (no AArch32 compiler).
 # CFG_ARM_GICV3=y:    QEMU runs with gic-version=3 (same as Part A).
-# DEBUG/LOG_LEVEL:    debug build with info logs on the secure UART.
+# DEBUG/LOG_LEVEL:    optimized build (OPTEE_DEBUG=1 for -O0) with info logs on the secure UART.
 OPTEE_OUT := $(OUT)/optee_os
-OPTEE_FLAGS := -C $(TP)/optee_os O=$(OPTEE_OUT) \
+OPTEE_FLAGS := -C $(OPTEE_SRC) O=$(OPTEE_OUT) \
 	PLATFORM=vexpress-qemu_armv8a \
 	CFG_ARM64_core=y CFG_USER_TA_TARGETS=ta_arm64 CFG_ARM_GICV3=y \
 	CROSS_COMPILE=$(CROSS_COMPILE) CROSS_COMPILE_core=$(CROSS_COMPILE) \
 	CROSS_COMPILE_ta_arm64=$(CROSS_COMPILE) \
-	DEBUG=$(DEBUG) CFG_TEE_CORE_LOG_LEVEL=3 \
+	DEBUG=$(OPTEE_DEBUG) CFG_TEE_CORE_LOG_LEVEL=3 \
 	TEE_IMPL_VERSION=$(call mk_var,optee_os/mk/config.mk,CFG_OPTEE_REVISION_MAJOR).$(call mk_var,optee_os/mk/config.mk,CFG_OPTEE_REVISION_MINOR)-g$(call src_rev,optee_os)
 # TA dev kit: headers, libs and signing script that TAs (optee_test, B4) build against.
 TA_DEV_KIT := $(OPTEE_OUT)/export-ta_arm64
 
-optee-os:
+optee-os: patch-optee-os
 	$(MAKE) $(OPTEE_FLAGS) -j$(JOBS)
 
 ################################################################################
@@ -91,7 +131,7 @@ u-boot: $(UBOOT_OUT)/.config
 # BUILD_STRING:      shown after the version ("v2.14.14(debug):<commit>").
 # "all fip": also build the FIP container (used for Trusted Board Boot in B5).
 TFA_OUT   := $(OUT)/tf-a/qemu/$(if $(filter 1,$(DEBUG)),debug,release)
-TFA_FLAGS := -C $(TP)/trusted-firmware-a BUILD_BASE=$(OUT)/tf-a \
+TFA_FLAGS := -C $(TFA_SRC) BUILD_BASE=$(OUT)/tf-a \
 	CROSS_COMPILE=$(CROSS_COMPILE) PLAT=qemu DEBUG=$(DEBUG) LOG_LEVEL=40 \
 	SPD=opteed \
 	BL32=$(OPTEE_OUT)/core/tee-header_v2.bin \
@@ -102,7 +142,7 @@ TFA_FLAGS := -C $(TP)/trusted-firmware-a BUILD_BASE=$(OUT)/tf-a \
 	QEMU_USE_GIC_DRIVER=QEMU_GICV3 \
 	BUILD_STRING=$(call src_rev,trusted-firmware-a)
 
-tf-a: optee-os u-boot
+tf-a: optee-os u-boot patch-tf-a
 	$(MAKE) $(TFA_FLAGS) -j$(JOBS) all fip
 
 ################################################################################
@@ -121,9 +161,10 @@ $(BR_OUT)/.config: configs/buildroot_defconfig
 	$(BR_MAKE) BR2_DEFCONFIG=$(CURDIR)/configs/buildroot_defconfig defconfig
 
 buildroot: $(BR_OUT)/.config optee-os
-	# optee_* are local (source) packages: forget their stamps so source
+	# optee_* and keyvault are local (source) packages: forget their stamps so source
 	# changes in third_party/ are always picked up.
-	rm -rf $(BR_OUT)/build/optee-client-lab-* $(BR_OUT)/build/optee-test-lab-*
+	rm -rf $(BR_OUT)/build/optee-client-lab-* $(BR_OUT)/build/optee-test-lab-* \
+		$(BR_OUT)/build/keyvault-*
 	$(BR_MAKE)
 
 ################################################################################
@@ -133,16 +174,16 @@ buildroot: $(BR_OUT)/.config optee-os
 # Only the Image target is built; no modules are needed in B1.
 LINUX_OUT   := $(OUT)/linux
 # LOCALVERSION= + LOCALVERSION_AUTO off (linux.config): release is exactly 6.18.63.
-LINUX_FLAGS := -C $(TP)/linux O=$(LINUX_OUT) ARCH=arm64 CROSS_COMPILE=$(CROSS_COMPILE) \
+LINUX_FLAGS := -C $(LINUX_SRC) O=$(LINUX_OUT) ARCH=arm64 CROSS_COMPILE=$(CROSS_COMPILE) \
 	LOCALVERSION=
 
-$(LINUX_OUT)/.config: configs/linux.config
+$(LINUX_OUT)/.config: configs/linux.config | patch-linux
 	mkdir -p $(LINUX_OUT)
-	cd $(TP)/linux && ARCH=arm64 CROSS_COMPILE=$(CROSS_COMPILE) \
+	cd $(LINUX_SRC) && ARCH=arm64 CROSS_COMPILE=$(CROSS_COMPILE) \
 		scripts/kconfig/merge_config.sh -O $(LINUX_OUT) \
 		arch/arm64/configs/defconfig $(CURDIR)/configs/linux.config
 
-linux: $(LINUX_OUT)/.config
+linux: $(LINUX_OUT)/.config patch-linux
 	$(MAKE) $(LINUX_FLAGS) -j$(JOBS) Image
 
 ################################################################################
@@ -187,9 +228,73 @@ debug: bin
 	@echo "Waiting for GDB on :1234 (gdb-multiarch, target remote :1234)"
 	cd $(BIN) && qemu-system-aarch64 $(QEMU_FLAGS) -s -S
 
-# Boot-log checks: the same QEMU command, driven by expect.
-test: bin
-	BIN=$(BIN) QEMU_FLAGS="$(QEMU_FLAGS)" ./scripts/test_b1.sh
+################################################################################
+# Tests
+################################################################################
+# Runs every scripts/test_b*.sh, one per release, in order; fails if any fails.
+# REPEAT=n: run the full set n times and stop at the first failure, so its logs
+#           are kept (release gate).
+# BOOTS=n:  number of consecutive boots in the persistence check of test_b4.sh
+#           (the script has its own default when unset).
+TEST_SCRIPTS ?= $(sort $(wildcard $(CURDIR)/scripts/test_b*.sh))
+REPEAT       ?= 1
+BOOTS        ?=
 
+test: bin
+	@case '$(REPEAT)' in ''|*[!0-9]*) n=0 ;; *) n='$(REPEAT)' ;; esac; \
+	[ "$$n" -ge 1 ] || { echo "test: REPEAT must be a positive number"; exit 1; }; \
+	[ -n '$(strip $(TEST_SCRIPTS))' ] || { echo "test: no test scripts"; exit 1; }; \
+	export BIN='$(BIN)' QEMU_FLAGS='$(QEMU_FLAGS)' BOOTS='$(BOOTS)'; \
+	i=1; while [ $$i -le $$n ]; do \
+		[ $$n -eq 1 ] || echo "test: run $$i/$$n"; \
+		failed=; \
+		for t in $(TEST_SCRIPTS); do \
+			$$t && continue; \
+			failed="$$failed $${t##*/}"; \
+			[ $$n -eq 1 ] || break; \
+		done; \
+		[ -z "$$failed" ] || { echo "test: FAILED (run $$i/$$n):$$failed"; exit 1; }; \
+		i=$$((i + 1)); \
+	done; \
+	echo "test: all passed ($$n run(s))"
+
+################################################################################
+# Key Vault unit tests (host)
+################################################################################
+# SHA-256 and DER/PEM encoders of libkeyvault, built for the container's own
+# CPU. OpenSSL is only the reference for the random cases.
+HOSTCC ?= gcc
+KV_LIB := $(CURDIR)/keyvault/lib
+
+keyvault-unit:
+	mkdir -p $(OUT)/unit
+	$(HOSTCC) -Wall -Wextra -Werror -O1 -o $(OUT)/unit/test_lib \
+		$(KV_LIB)/test/test_lib.c $(KV_LIB)/sha256.c $(KV_LIB)/der.c -lcrypto
+	$(OUT)/unit/test_lib
+
+################################################################################
+# Style check of our upstream patches
+################################################################################
+# Both use checkpatch.pl from the pinned Linux tree. It reads .checkpatch.conf
+# from the current directory, so running it from the TF-A tree applies TF-A's
+# own configuration.
+CHECKPATCH    := $(TP)/linux/scripts/checkpatch.pl
+LINUX_PATCHES := $(sort $(wildcard $(CURDIR)/patches/linux/*.patch))
+TFA_PATCHES   := $(sort $(wildcard $(CURDIR)/patches/tf-a/*.patch))
+
+checkpatch:
+ifneq ($(LINUX_PATCHES),)
+	cd $(TP)/linux && $(CHECKPATCH) $(LINUX_PATCHES)
+else
+	@echo "checkpatch: no Linux patches"
+endif
+ifneq ($(TFA_PATCHES),)
+	cd $(TP)/trusted-firmware-a && $(CHECKPATCH) $(TFA_PATCHES)
+else
+	@echo "checkpatch: no TF-A patches"
+endif
+
+# out/src/ is kept: it may hold patch work in progress, and apply-patches.sh
+# refreshes it whenever the pinned commit or the patches change.
 clean:
 	rm -rf $(OPTEE_OUT) $(UBOOT_OUT) $(OUT)/tf-a $(BR_OUT) $(LINUX_OUT) $(BIN)

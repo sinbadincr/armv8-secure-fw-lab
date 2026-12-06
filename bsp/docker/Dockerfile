@@ -22,6 +22,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         cmake pkg-config libncurses-dev \
         # running and testing
         qemu-system-arm expect gdb-multiarch \
+        # secure storage disk image: mke2fs creates it, debugfs edits it in tests
+        e2fsprogs \
     && rm -rf /var/lib/apt/lists/*
 
 # Arm GNU Toolchain, aarch64 GNU/Linux target (glibc). One compiler for every
