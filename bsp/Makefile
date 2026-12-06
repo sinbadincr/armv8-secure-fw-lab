@@ -97,7 +97,7 @@ OPTEE_COMMON := -C $(OPTEE_SRC) \
 # The device secret (patches/optee_os/0001-*) is the hardware unique key from
 # which secure storage is encrypted: 16 random bytes in a file that is never
 # committed (out/ is ignored). It is given to OP-TEE as 32 hex digits, read
-# when the recipe runs. With another secret, the data disk of the old device is
+# when the recipe runs (scripts/provision-device.sh makes the file). With another secret, the data disk of the old device is
 # unreadable (data-model.md "Device secret").
 PROVISION   := $(OUT)/provision
 SKV_SECRET  := $(PROVISION)/device-secret
@@ -105,9 +105,7 @@ skv_hex      = $$(od -An -tx1 -v $(1) | tr -d ' \n')
 OPTEE_FLAGS := $(OPTEE_COMMON) O=$(OPTEE_OUT) CFG_SKV_DEVICE_SECRET=$(call skv_hex,$(SKV_SECRET))
 
 $(SKV_SECRET):
-	mkdir -p $(PROVISION)
-	head -c 16 /dev/urandom >$@
-	chmod 0600 $@
+	./scripts/provision-device.sh --secret-only --out $(OUT)
 
 # TA dev kit: headers, libs and signing script that TAs (optee_test, B4) build against.
 TA_DEV_KIT := $(OPTEE_OUT)/export-ta_arm64
