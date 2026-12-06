@@ -1,0 +1,101 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mtriSE <mtri0162@gmail.com>
+Date: Sun, 6 Dec 2026 15:32:52 +0700
+Subject: [PATCH] plat-vexpress: take the hardware unique key from a build-time
+ secret
+
+The default tee_otp_get_hw_unique_key() returns zeros, so every instance
+has the same hardware unique key and secure storage can be copied between
+them. Add an implementation that reads the key from
+CFG_SKV_DEVICE_SECRET, a hexadecimal string with two digits per key byte,
+and fail the build when it is not set.
+
+QEMU has no fuses, so the secret is part of the OP-TEE image. This is a
+stand-in for a key read from fuses or a secure element.
+
+Signed-off-by: mtriSE <mtri0162@gmail.com>
+---
+ core/arch/arm/plat-vexpress/skv_huk.c | 59 +++++++++++++++++++++++++++
+ core/arch/arm/plat-vexpress/sub.mk    |  1 +
+ 2 files changed, 60 insertions(+)
+ create mode 100644 core/arch/arm/plat-vexpress/skv_huk.c
+
+diff --git a/core/arch/arm/plat-vexpress/skv_huk.c b/core/arch/arm/plat-vexpress/skv_huk.c
+new file mode 100644
+index 0000000..05a2526
+--- /dev/null
++++ b/core/arch/arm/plat-vexpress/skv_huk.c
+@@ -0,0 +1,59 @@
++// SPDX-License-Identifier: BSD-2-Clause
++/*
++ * Hardware unique key for QEMU virt (vexpress-qemu_armv8a), from a per-device
++ * secret given at build time.
++ *
++ * The default tee_otp_get_hw_unique_key() fills the key with zeros, so every
++ * instance has the same, publicly known key. This one takes the key from
++ * CFG_SKV_DEVICE_SECRET, 2 * HW_UNIQUE_KEY_LENGTH hexadecimal digits, so that
++ * secure storage written by one instance cannot be read by another.
++ *
++ * QEMU has no fuses: the secret is part of the OP-TEE image. A device with
++ * fuses or a secure element would read it from there instead.
++ */
++#include <assert.h>
++#include <compiler.h>
++#include <kernel/tee_common_otp.h>
++#include <string.h>
++#include <tee_api_types.h>
++
++#ifndef CFG_SKV_DEVICE_SECRET
++#error "CFG_SKV_DEVICE_SECRET (hex device secret) is not set"
++#endif
++
++#define SKV_STR_(x) #x
++#define SKV_STR(x) SKV_STR_(x)
++
++static const char device_secret[] = SKV_STR(CFG_SKV_DEVICE_SECRET);
++
++static_assert(sizeof(device_secret) - 1 == 2 * HW_UNIQUE_KEY_LENGTH,
++	      "CFG_SKV_DEVICE_SECRET must have two hex digits per key byte");
++
++static int hex_digit(char c)
++{
++	if (c >= '0' && c <= '9')
++		return c - '0';
++	if (c >= 'a' && c <= 'f')
++		return c - 'a' + 10;
++	if (c >= 'A' && c <= 'F')
++		return c - 'A' + 10;
++	return -1;
++}
++
++TEE_Result tee_otp_get_hw_unique_key(struct tee_hw_unique_key *hwkey)
++{
++	size_t n = 0;
++
++	for (n = 0; n < HW_UNIQUE_KEY_LENGTH; n++) {
++		int hi = hex_digit(device_secret[2 * n]);
++		int lo = hex_digit(device_secret[2 * n + 1]);
++
++		if (hi < 0 || lo < 0) {
++			memset(hwkey->data, 0, sizeof(hwkey->data));
++			return TEE_ERROR_SECURITY;
++		}
++		hwkey->data[n] = hi << 4 | lo;
++	}
++
++	return TEE_SUCCESS;
++}
+diff --git a/core/arch/arm/plat-vexpress/sub.mk b/core/arch/arm/plat-vexpress/sub.mk
+index 4c5aacc..586c2c4 100644
+--- a/core/arch/arm/plat-vexpress/sub.mk
++++ b/core/arch/arm/plat-vexpress/sub.mk
+@@ -1,5 +1,6 @@
+ global-incdirs-y += .
+ srcs-y += main.c
++srcs-y += skv_huk.c
+ ifeq ($(PLATFORM_FLAVOR_juno),y)
+ srcs-$(CFG_ARM32_core) += juno_core_pos_a32.S
+ srcs-$(CFG_ARM64_core) += juno_core_pos_a64.S
+-- 
+2.43.0
+

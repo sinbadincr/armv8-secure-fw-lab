@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: BSD-3-Clause
 ################################################################################
 #
 # optee-test-lab: xtest + test TAs from third_party/optee_test

@@ -82,10 +82,10 @@ U-Boot (BL33) → Linux (Non-secure EL1). QEMU `virt` (Cortex-A53,
 | # | Release | Deliverables | Acceptance criteria | Covers | Status |
 |---|---------|--------------|---------------------|--------|--------|
 | B1 | Platform bring-up | Unmodified upstream stack, Docker build environment, Buildroot rootfs, boot test | Boots to a shell; `xtest` smoke set passes; boot test script; CI builds the stack | R1 | Done |
-| B3 | Platform service API | SiP SMC service in BL31 (patch series), DT-probed Linux driver, SMC ABI document | User-space test passes; an unknown function ID returns `SMC_UNK`; `checkpatch.pl` clean | R4 | Next |
-| B4 | Key Vault MVP | Key Vault Trusted Application, client library and CLI, threat model | Data signed in the TEE verifies on the host with `openssl`; no command exports the key; the key survives a reboot; `docs/THREAT_MODEL.md`; design note comparing with OP-TEE's PKCS#11 TA | R2, R3 | Planned |
-| B5 | Secure boot | Trusted Board Boot with a certificate chain (`cert_create`), ROTPK, anti-rollback NV counters, test-key provisioning script | A valid image boots; a tampered image and a rolled-back image are rejected | R5 | Planned |
-| B6 | Release readiness | Full test suite in CI with build caching, boot logs as artifacts, tagged release with images | Full suite passes in CI; `make test REPEAT=10` passes; a tagged release builds from a clean checkout | R6 | Planned |
+| B3 | Platform service API | SiP SMC service in BL31 (patch series), DT-probed Linux driver, SMC ABI document | User-space test passes; an unknown function ID returns `SMC_UNK`; `checkpatch.pl` clean | R4 | Done |
+| B4 | Key Vault MVP | Key Vault Trusted Application, client library and CLI, threat model | Data signed in the TEE verifies on the host with `openssl`; no command exports the key; the key survives a reboot; `docs/THREAT_MODEL.md`; design note comparing with OP-TEE's PKCS#11 TA | R2, R3 | Done |
+| B5 | Secure boot | Trusted Board Boot with a certificate chain (`cert_create`), ROTPK, anti-rollback NV counters, test-key provisioning script | A valid image boots; a tampered image and a rolled-back image are rejected | R5 | Done |
+| B6 | Release readiness | Full test suite in CI with build caching, boot logs as artifacts, tagged release with images | Full suite passes in CI; `make test REPEAT=10` passes; a tagged release builds from a clean checkout | R6 | CI and release workflows written; the 10-run gate and the repository settings are pending (`docs/releases/README.md`) |
 
 Out of scope: real hardware (Part C), RPMB-backed storage, remote
 attestation, more than one key per device.
@@ -118,6 +118,7 @@ Engineering practices:
 | U-Boot | `v2026.10` | BL33, loads Linux |
 | Linux | `v6.18.63` (LTS) | Non-secure OS |
 | Buildroot | `2026.02.3` (LTS) | Root filesystem (initramfs) |
+| Mbed TLS | `3.6.7` (pinned by TF-A as its submodule `contrib/mbed-tls`) | Signature and hash checks of secure boot (B5); TF-A compiles it, nothing is installed |
 | Arm GNU Toolchain | `14.3.rel1` (`aarch64-none-linux-gnu`) | Single cross compiler for every component |
 
 ### Part C: real hardware (later)
@@ -159,7 +160,10 @@ armv8-secure-fw-lab/
 ├── LICENSE             # BSD-3-Clause
 ├── Makefile            # Part A build
 ├── docs/
-│   └── NOTES.md        # Part A learning log: what was done, bugs, how they were debugged
+│   ├── NOTES.md        # Part A learning log: what was done, bugs, how they were debugged
+│   ├── KEYVAULT_API.md, SIP_SMC_ABI.md, THREAT_MODEL.md   # Part B interfaces and threat model
+│   ├── design/         # Part B design notes
+│   └── releases/       # release notes and the release checklist
 ├── scripts/            # Part A test scripts, dock + docker/ (test container)
 ├── linker/             # Part A linker script
 ├── src/ include/ payload/   # Part A firmware and EL1 payload
@@ -169,8 +173,11 @@ armv8-secure-fw-lab/
 │   ├── dock            # runs a command inside the build container
 │   ├── docker/         # Dockerfile of the build container
 │   ├── configs/        # Kconfig fragments (U-Boot, Linux) and the Buildroot defconfig
-│   ├── br-ext/         # Buildroot external tree: OP-TEE user space from third_party/
-│   └── scripts/        # Part B tests
+│   ├── br-ext/         # Buildroot external tree: OP-TEE user space and the keyvault package
+│   ├── keyvault/       # Key Vault: TA (ta/), libkeyvault (lib/), keyvault command (cli/)
+│   ├── patches/        # patches on the upstream sources: tf-a/, optee_os/, linux/
+│   ├── VERSION         # product version and security version (anti-rollback counter)
+│   └── scripts/        # Part B tests, key and device provisioning, flash image tools
 └── .github/workflows/  # CI for Part A and Part B
 ```
 
@@ -222,12 +229,38 @@ Part B (inside the build container; the first call builds the image):
 
 ```sh
 git submodule update --init --recursive --depth 1   # once, after cloning
-./bsp/dock make -C bsp          # build TF-A, OP-TEE, U-Boot, Linux, rootfs
+./bsp/dock make -C bsp          # build everything; secure boot is on (TBB=1)
 ./bsp/dock make -C bsp run      # boot to a shell (login: root); OP-TEE log in bsp/out/bin/secure.log
 ./bsp/dock make -C bsp debug    # same, paused for GDB on :1234
-./bsp/dock make -C bsp test     # boot test: every stage + xtest smoke set + poweroff
+./bsp/dock make -C bsp test     # B1, B3, B4 and B5: boot, platform service, key vault, secure boot
+./bsp/dock make -C bsp checkpatch  # style check of our patches
+./bsp/dock make -C bsp keyvault-unit  # SHA-256 and DER encoders, on the host
 ./bsp/dock make -C bsp clean
 ```
+
+The first build makes, once and under `bsp/out/` (never committed): the test keys of
+secure boot (`bsp/scripts/gen-test-keys.sh`), the device secret and the data disk
+(`bsp/scripts/provision-device.sh`). `make test` replaces the content of the data disk.
+`TBB=0` builds without secure boot, `OPTEE_DEBUG=1` builds OP-TEE without optimization
+for GDB.
+
+Test options (the release gate is `REPEAT=10 BOOTS=10`):
+`REPEAT=n` runs the whole set n times, `BOOTS=n` is the number of boots of the
+persistence check, `POWER_CUTS=n` the number of power cuts while provisioning.
+One script: `make -C bsp test TEST_SCRIPTS=$PWD/bsp/scripts/test_b4.sh`.
+
+Using the key vault, in the shell of the booted system:
+
+```sh
+keyvault provision                       # created (or exists)
+keyvault pubkey -o pub.pem
+keyvault sign -i data -o data.sig        # DER signature; verify on a host with
+                                         # openssl dgst -sha256 -verify pub.pem -signature data.sig data
+```
+
+The interfaces are in [docs/KEYVAULT_API.md](docs/KEYVAULT_API.md) and
+[docs/SIP_SMC_ABI.md](docs/SIP_SMC_ABI.md), what is and is not protected in
+[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 Single components can be rebuilt with the targets `optee-os`, `u-boot`,
 `tf-a`, `buildroot` and `linux`. `JOBS=n` limits parallel jobs (the Linux build
@@ -279,8 +312,10 @@ This project is licensed under the [BSD 3-Clause License](LICENSE).
   was built, the bugs hit, and how they were debugged, with knowledge and lab
   documents in `docs/`.
 - **Part B:** each release ships product documentation: interface documents
-  (such as the SMC ABI), `docs/THREAT_MODEL.md`, release notes and design
-  notes.
+  ([Key Vault](docs/KEYVAULT_API.md), [SMC ABI](docs/SIP_SMC_ABI.md)),
+  [threat model](docs/THREAT_MODEL.md), [release notes](docs/releases/) and
+  [design notes](docs/design/) (Key Vault TA, device binding, secure boot, NV
+  counters, PKCS#11 comparison).
 
 Reference material:
 

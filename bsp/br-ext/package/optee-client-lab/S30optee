@@ -1,19 +1,48 @@
 #!/bin/sh
+# SPDX-License-Identifier: BSD-3-Clause
 # Start tee-supplicant, the Normal-world helper of OP-TEE.
 #
 # OP-TEE cannot read files or the network by itself: when it needs a TA binary
 # (/lib/optee_armtz/<uuid>.ta) or a secure storage file (/var/lib/tee), it
 # sends an RPC to Linux, and tee-supplicant serves it through /dev/teepriv0.
+#
+# Secure storage must survive a reboot, and the root filesystem does not (it is
+# an initramfs). So /var/lib/tee is the data disk, /dev/vda. Without the disk
+# the supplicant is not started: keeping keys in memory-backed storage that
+# silently disappears would be worse than an error.
 
 DAEMON=/usr/sbin/tee-supplicant
 PIDFILE=/var/run/tee-supplicant.pid
+DISK=/dev/vda
+STORAGE=/var/lib/tee
+
+# mount_disk: the data disk on $STORAGE, owned by the supplicant's user.
+mount_disk() {
+	# The block device can show up a moment after the kernel starts.
+	n=0
+	while [ ! -b "$DISK" ] && [ "$n" -lt 50 ]; do
+		sleep 0.1
+		n=$((n + 1))
+	done
+	if [ ! -b "$DISK" ]; then
+		echo "FAIL (no data disk $DISK: secure storage unavailable)"
+		return 1
+	fi
+	mkdir -p "$STORAGE"
+	if ! grep -q " $STORAGE " /proc/mounts &&
+		! mount -t ext4 "$DISK" "$STORAGE"; then
+		echo "FAIL (cannot mount $DISK on $STORAGE: secure storage unavailable)"
+		return 1
+	fi
+	# The top directory of a new disk belongs to root; the supplicant is not root.
+	chown teesuppl:teesuppl "$STORAGE" && chmod 0700 "$STORAGE"
+}
 
 start() {
 	printf 'Starting tee-supplicant: '
+	mount_disk &&
 	chown root:teepriv /dev/teepriv0 && chmod 0660 /dev/teepriv0 &&
 	chown root:tee /dev/tee0 && chmod 0660 /dev/tee0 &&
-	mkdir -p /var/lib/tee && chown teesuppl:teesuppl /var/lib/tee &&
-	chmod 0700 /var/lib/tee &&
 	start-stop-daemon -S -q -b -m -p "$PIDFILE" -c teesuppl -x "$DAEMON" \
 		-- /dev/teepriv0
 	status=$?
@@ -23,8 +52,20 @@ start() {
 
 stop() {
 	printf 'Stopping tee-supplicant: '
+	pid=$(cat "$PIDFILE" 2>/dev/null)
 	start-stop-daemon -K -q -p "$PIDFILE"
 	status=$?
+	# Wait for the supplicant to exit, then unmount, so that the disk image is
+	# complete when the machine powers off.
+	n=0
+	while [ -n "$pid" ] && [ -d "/proc/$pid" ] && [ "$n" -lt 50 ]; do
+		sleep 0.1
+		n=$((n + 1))
+	done
+	if grep -q " $STORAGE " /proc/mounts; then
+		sync
+		umount "$STORAGE" || status=1
+	fi
 	[ "$status" -eq 0 ] && echo "OK" || echo "FAIL"
 	return "$status"
 }

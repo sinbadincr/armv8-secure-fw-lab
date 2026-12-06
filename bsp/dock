@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-3-Clause
 # Run a command inside the Part B build container, e.g.
 #   ./bsp/dock make -C bsp           # build the whole stack
 #   ./bsp/dock make -C bsp run       # boot it on QEMU

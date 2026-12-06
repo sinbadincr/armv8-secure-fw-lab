@@ -1,0 +1,49 @@
+#!/usr/bin/expect -f
+# SPDX-License-Identifier: BSD-3-Clause
+# Drive one boot of the secure boot stack for test_b5.sh and report what happened.
+#
+# A boot that reaches the login prompt is logged in and powered off. A boot that
+# prints an ERROR line and then goes quiet (TF-A stops at a failed authentication)
+# is killed 8 seconds after its last ERROR line. The console is logged to
+# $BIN/console.log, and the last output line is
+#
+#   B5-RESULT booted=<0|1> errors=<0|1>
+#
+# Env: BIN (the directory QEMU runs in), QEMU_FLAGS.
+
+set timeout 240
+log_user 0
+log_file -a -noappend "$env(BIN)/console.log"
+
+spawn sh -c "cd '$env(BIN)' && exec qemu-system-aarch64 $env(QEMU_FLAGS)"
+set qemu_pid [exp_pid]
+set booted 0
+set errors 0
+
+expect {
+    "login:" { set booted 1 }
+    -re {ERROR:[^\n]*\n} {
+        set errors 1
+        set timeout 8
+        exp_continue
+    }
+    timeout {}
+    eof {}
+}
+
+if {$booted} {
+    send "root\r"
+    expect {
+        "# " {}
+        timeout {}
+    }
+    send "poweroff\r"
+    set timeout 120
+    expect eof
+} else {
+    catch {exec kill -9 $qemu_pid}
+    catch {wait}
+}
+
+puts "B5-RESULT booted=$booted errors=$errors"
+exit 0

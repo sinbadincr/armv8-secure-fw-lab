@@ -1,0 +1,53 @@
+#!/usr/bin/expect -f
+# SPDX-License-Identifier: BSD-3-Clause
+# Cut the power: boot, log in, start "keyvault provision", and kill QEMU
+# DELAY_MS milliseconds later (kill -9, as a power loss: nothing is flushed or
+# unmounted). Everything on the console is logged to $BIN/console.log.
+#
+# With WARM=1 a "keyvault status" runs first, so that the TA is loaded and the
+# storage exists when provisioning starts: the cut then falls on the key being made
+# and stored, not on the start-up of the TA. Without it, the cut can fall on the
+# very first use of the storage.
+#
+# Env: BIN (out/bin), QEMU_FLAGS, DELAY_MS, WARM (0 or 1).
+
+set timeout 300
+log_user 0
+log_file -a -noappend "$env(BIN)/console.log"
+
+proc fail {msg} {
+    puts "B4: FAIL $msg"
+    exit 1
+}
+
+spawn sh -c "cd '$env(BIN)' && exec qemu-system-aarch64 $env(QEMU_FLAGS)"
+set qemu_pid [exp_pid]
+
+expect {
+    "login:" {}
+    timeout  { fail "power cut: timeout waiting for the login prompt" }
+    eof      { fail "power cut: QEMU exited before the login prompt" }
+}
+send "root\r"
+expect {
+    "# " {}
+    timeout { fail "power cut: no shell prompt after login" }
+}
+
+if {$env(WARM) == 1} {
+    send "keyvault status\r"
+    expect {
+        "key: absent" {}
+        timeout { fail "power cut: no answer from keyvault status" }
+    }
+    expect {
+        "# " {}
+        timeout { fail "power cut: no shell prompt after keyvault status" }
+    }
+}
+
+send "keyvault provision\r"
+after $env(DELAY_MS)
+exec kill -9 $qemu_pid
+catch {wait}
+exit 0

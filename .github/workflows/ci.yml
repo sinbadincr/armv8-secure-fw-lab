@@ -38,8 +38,13 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
-          submodules: recursive   # shallow, like the main checkout
+          # Shallow, like the main checkout. Recursive also fetches the submodules
+          # of TF-A, among them the Mbed TLS that secure boot builds against.
+          submodules: recursive
 
+      # Caches (GitHub keeps 10 GB per repository, least recently used first).
+      # Measured sizes: build image 2.2 GB (about 1 GB compressed), Buildroot
+      # downloads 0.1 GB, ccache at most 2 GB (CCACHE_MAXSIZE in the Dockerfile).
       - name: Cache Buildroot downloads
         uses: actions/cache@v4
         with:
@@ -47,20 +52,59 @@ jobs:
           key: br-dl-${{ hashFiles('bsp/configs/buildroot_defconfig', '.gitmodules') }}
           restore-keys: br-dl-
 
+      - name: Cache ccache (TF-A, OP-TEE, U-Boot, Linux)
+        uses: actions/cache@v4
+        with:
+          path: bsp/out/home/.ccache
+          key: ccache-${{ hashFiles('bsp/docker/Dockerfile', '.gitmodules') }}-${{ github.sha }}
+          restore-keys: ccache-${{ hashFiles('bsp/docker/Dockerfile', '.gitmodules') }}-
+
+      - name: Cache the build image
+        id: image-cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/bsp-image.tar
+          key: bsp-image-${{ hashFiles('bsp/docker/Dockerfile') }}
+
       - name: Build container image
-        run: ./bsp/dock true
+        # bsp/dock names the image after the hash of the Dockerfile.
+        run: |
+          image="armv8-secure-fw-lab-bsp:$(sha256sum bsp/docker/Dockerfile | cut -c1-12)"
+          if [ -f /tmp/bsp-image.tar ]; then
+            docker load -i /tmp/bsp-image.tar
+          else
+            ./bsp/dock true
+            docker save "$image" -o /tmp/bsp-image.tar
+          fi
 
       - name: Build the stack
         run: ./bsp/dock make -C bsp all
 
-      - name: Boot test (B1)
-        run: ./bsp/dock make -C bsp test
+      # Every release test (B1, B3, B4, B5) on the secure boot build, which is the
+      # default. A failing check makes make, and so the job, fail.
+      - name: Tests (B1, B3, B4, B5)
+        # shell: bash makes the pipe fail when make fails (the default shell does
+        # not set pipefail).
+        shell: bash
+        run: ./bsp/dock make -C bsp test 2>&1 | tee bsp/out/test.log
 
-      - name: Upload logs
+      - name: ccache statistics
+        if: always()
+        run: ./bsp/dock ccache -s || true
+
+      - name: Upload logs and images
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: part-b-logs
           path: |
+            bsp/out/test.log
             bsp/out/bin/*.log
+            bsp/out/bin/b3/*.log
+            bsp/out/bin/b4/*.log
+            bsp/out/bin/b5/*/console.log
+            bsp/out/bin/b5/*/secure.log
+            bsp/out/bin/flash.bin
+            bsp/out/bin/Image
+            bsp/out/bin/rootfs.cpio.gz
           if-no-files-found: ignore

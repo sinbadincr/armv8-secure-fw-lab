@@ -1,4 +1,5 @@
 #!/usr/bin/expect -f
+# SPDX-License-Identifier: BSD-3-Clause
 # Drive one boot of the stack: wait for the login prompt, run the xtest smoke
 # set, power off. Everything on the console is logged to $BIN/console.log;
 # test_b1.sh checks that log afterwards.

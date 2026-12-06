@@ -1,0 +1,109 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mtriSE <mtri0162@gmail.com>
+Date: Sun, 6 Dec 2026 17:43:33 +0700
+Subject: [PATCH] plat/qemu: describe the SiP service in the device tree
+
+Linux needs to know that the SKV platform service exists before it calls
+it. Add firmware/skv-platform, with compatible "skv,platform-services" and
+method "smc", to the device tree that BL2 hands on, next to the PSCI node.
+/firmware is created when the tree has none; OP-TEE adds its own node to
+it afterwards.
+
+SKV_DT_NODE=0 leaves the node out, to test that the driver stays away
+without it.
+
+Signed-off-by: mtriSE <mtri0162@gmail.com>
+---
+ plat/qemu/common/qemu_bl2_setup.c | 52 +++++++++++++++++++++++++++++++
+ plat/qemu/qemu/platform.mk        |  5 +++
+ 2 files changed, 57 insertions(+)
+
+diff --git a/plat/qemu/common/qemu_bl2_setup.c b/plat/qemu/common/qemu_bl2_setup.c
+index 6603bc1..dfa48ab 100644
+--- a/plat/qemu/common/qemu_bl2_setup.c
++++ b/plat/qemu/common/qemu_bl2_setup.c
+@@ -76,6 +76,51 @@ static void security_setup(void)
+ 	 */
+ }
+ 
++#if SKV_DT_NODE
++/*
++ * Describe the SKV platform service (a SiP service of BL31, see
++ * plat/qemu/common/qemu_sip_svc.c) for Linux: firmware/skv-platform, which the
++ * Linux driver matches. /firmware is made when it is not there; OP-TEE adds its
++ * own node to it later.
++ */
++static int dt_add_skv_node(void *fdt)
++{
++	int firmware, node;
++
++	firmware = fdt_path_offset(fdt, "/firmware");
++	if (firmware < 0) {
++		int root = fdt_path_offset(fdt, "/");
++
++		if (root < 0) {
++			return -1;
++		}
++		firmware = fdt_add_subnode(fdt, root, "firmware");
++		if (firmware < 0) {
++			return -1;
++		}
++	}
++
++	if (fdt_subnode_offset(fdt, firmware, "skv-platform") >= 0) {
++		WARN("SKV platform Device Tree node already exists!\n");
++		return 0;
++	}
++
++	node = fdt_add_subnode(fdt, firmware, "skv-platform");
++	if (node < 0) {
++		return -1;
++	}
++	if (fdt_setprop_string(fdt, node, "compatible",
++			       "skv,platform-services") != 0) {
++		return -1;
++	}
++	if (fdt_setprop_string(fdt, node, "method", "smc") != 0) {
++		return -1;
++	}
++
++	return 0;
++}
++#endif /* SKV_DT_NODE */
++
+ static void update_dt(void)
+ {
+ #if TRANSFER_LIST
+@@ -106,6 +151,13 @@ static void update_dt(void)
+ 		return;
+ 	}
+ 
++#if SKV_DT_NODE
++	if (dt_add_skv_node(fdt)) {
++		ERROR("Failed to add the SKV platform node to the Device Tree\n");
++		return;
++	}
++#endif
++
+ #if ENABLE_RME
+ 	if (fdt_add_reserved_memory(fdt, "rmm", REALM_DRAM_BASE,
+ 				    REALM_DRAM_SIZE)) {
+diff --git a/plat/qemu/qemu/platform.mk b/plat/qemu/qemu/platform.mk
+index 286a77e..6974188 100644
+--- a/plat/qemu/qemu/platform.mk
++++ b/plat/qemu/qemu/platform.mk
+@@ -53,6 +53,11 @@ $(eval $(call add_define,SKV_VER_MINOR))
+ $(eval $(call add_define,SKV_VER_PATCH))
+ BL31_SOURCES		+=	${PLAT_QEMU_COMMON_PATH}/qemu_sip_svc.c
+ 
++# SKV_DT_NODE=0: BL2 does not add the firmware/skv-platform node to the device tree,
++# so that the Linux driver does not probe (a test build; the default adds it).
++SKV_DT_NODE		?=	1
++$(eval $(call add_define,SKV_DT_NODE))
++
+ ifneq (${TRUSTED_BOARD_BOOT},0)
+ 
+     AUTH_MK := drivers/auth/auth.mk
+-- 
+2.43.0
+

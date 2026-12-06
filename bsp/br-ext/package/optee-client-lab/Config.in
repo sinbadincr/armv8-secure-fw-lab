@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: BSD-3-Clause
 config BR2_PACKAGE_OPTEE_CLIENT_LAB
 	bool "optee-client (third_party/optee_client)"
 	select BR2_PACKAGE_UTIL_LINUX

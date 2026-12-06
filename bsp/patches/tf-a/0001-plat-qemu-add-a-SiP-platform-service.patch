@@ -1,0 +1,139 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mtriSE <mtri0162@gmail.com>
+Date: Sun, 6 Dec 2026 17:42:22 +0700
+Subject: [PATCH] plat/qemu: add a SiP platform service
+
+Add a runtime service in the SiP range that tells Non-secure software the
+firmware version and the platform: the UID and revision queries of the
+SMC calling convention, a firmware version call and a platform
+identifier call. The version comes from the build (SKV_VER_*), which
+fails without it. Any other function ID, including the SMC64 form of
+these, returns SMC_UNK, and no call changes state.
+
+Signed-off-by: mtriSE <mtri0162@gmail.com>
+---
+ plat/qemu/common/qemu_sip_svc.c | 90 +++++++++++++++++++++++++++++++++
+ plat/qemu/qemu/platform.mk      | 10 ++++
+ 2 files changed, 100 insertions(+)
+ create mode 100644 plat/qemu/common/qemu_sip_svc.c
+
+diff --git a/plat/qemu/common/qemu_sip_svc.c b/plat/qemu/common/qemu_sip_svc.c
+new file mode 100644
+index 0000000..ed70056
+--- /dev/null
++++ b/plat/qemu/common/qemu_sip_svc.c
+@@ -0,0 +1,90 @@
++/*
++ * Copyright (c) 2026, Arm Limited and Contributors. All rights reserved.
++ *
++ * SPDX-License-Identifier: BSD-3-Clause
++ */
++
++/*
++ * SKV platform service: a SiP service of BL31 that tells Non-secure software the
++ * firmware version and the platform. The interface is specified in
++ * docs/SIP_SMC_ABI.md of the project (version 1.0):
++ *
++ *	0x8200FF01	UID, the four words of the service UUID
++ *	0x8200FF03	revision of this interface: major 1, minor 0
++ *	0x82000001	firmware version: status, major, minor, patch
++ *	0x82000002	platform identifier: status, 'QEMU', board revision
++ *
++ * Every other function ID, including the SMC64 form of these, returns SMC_UNK.
++ * No call changes any state.
++ */
++
++#include <stdint.h>
++
++#include <common/debug.h>
++#include <common/runtime_svc.h>
++#include <lib/smccc.h>
++#include <tools_share/uuid.h>
++
++#define SKV_SIP_UID		U(0x8200ff01)
++#define SKV_SIP_REVISION	U(0x8200ff03)
++#define SKV_SIP_FW_VERSION	U(0x82000001)
++#define SKV_SIP_PLATFORM_ID	U(0x82000002)
++
++#define SKV_SIP_ABI_MAJOR	U(1)
++#define SKV_SIP_ABI_MINOR	U(0)
++
++/* 'QEMU' and the revision of the board model. */
++#define SKV_PLATFORM_QEMU	U(0x51454d55)
++#define SKV_PLATFORM_REV	U(1)
++
++#if !defined(SKV_VER_MAJOR) || !defined(SKV_VER_MINOR) || !defined(SKV_VER_PATCH)
++#error "SKV_VER_MAJOR, SKV_VER_MINOR and SKV_VER_PATCH are needed (bsp/VERSION)"
++#endif
++
++/* a92102cb-3729-4f10-848e-bba7162e3694 */
++DEFINE_SVC_UUID2(skv_sip_uuid,
++		 0xa92102cb, 0x3729, 0x4f10, 0x84, 0x8e,
++		 0xbb, 0xa7, 0x16, 0x2e, 0x36, 0x94);
++
++static uintptr_t skv_sip_smc_handler(uint32_t smc_fid, u_register_t x1,
++				     u_register_t x2, u_register_t x3,
++				     u_register_t x4, void *cookie,
++				     void *handle, u_register_t flags)
++{
++	/* The whole ID is compared: the SMC64 forms are not ours. */
++	switch (smc_fid) {
++	case SKV_SIP_UID:
++		SMC_UUID_RET(handle, skv_sip_uuid);
++
++	case SKV_SIP_REVISION:
++		SMC_RET4(handle, SKV_SIP_ABI_MAJOR, SKV_SIP_ABI_MINOR, 0, 0);
++
++	case SKV_SIP_FW_VERSION:
++		SMC_RET4(handle, SMC_OK, SKV_VER_MAJOR, SKV_VER_MINOR,
++			 SKV_VER_PATCH);
++
++	case SKV_SIP_PLATFORM_ID:
++		SMC_RET4(handle, SMC_OK, SKV_PLATFORM_QEMU, SKV_PLATFORM_REV, 0);
++
++	default:
++		SMC_RET1(handle, SMC_UNK);
++	}
++}
++
++static int32_t skv_sip_setup(void)
++{
++	INFO("SKV SiP service: interface %u.%u, firmware %u.%u.%u\n",
++	     SKV_SIP_ABI_MAJOR, SKV_SIP_ABI_MINOR, SKV_VER_MAJOR, SKV_VER_MINOR,
++	     SKV_VER_PATCH);
++
++	return 0;
++}
++
++DECLARE_RT_SVC(
++	skv_sip_svc,
++	OEN_SIP_START,
++	OEN_SIP_END,
++	SMC_TYPE_FAST,
++	skv_sip_setup,
++	skv_sip_smc_handler
++);
+diff --git a/plat/qemu/qemu/platform.mk b/plat/qemu/qemu/platform.mk
+index 157504d..9b9ff13 100644
+--- a/plat/qemu/qemu/platform.mk
++++ b/plat/qemu/qemu/platform.mk
+@@ -43,6 +43,16 @@ ifeq ($(NEED_BL32),yes)
+ $(eval $(call add_define,QEMU_LOAD_BL32))
+ endif
+ 
++# SKV platform service (a SiP service of BL31): it reports the firmware version,
++# which the build gives as SKV_VER_MAJOR, SKV_VER_MINOR and SKV_VER_PATCH.
++ifeq ($(and $(SKV_VER_MAJOR),$(SKV_VER_MINOR),$(SKV_VER_PATCH)),)
++$(error SKV_VER_MAJOR, SKV_VER_MINOR and SKV_VER_PATCH must be set)
++endif
++$(eval $(call add_define,SKV_VER_MAJOR))
++$(eval $(call add_define,SKV_VER_MINOR))
++$(eval $(call add_define,SKV_VER_PATCH))
++BL31_SOURCES		+=	${PLAT_QEMU_COMMON_PATH}/qemu_sip_svc.c
++
+ ifneq (${TRUSTED_BOARD_BOOT},0)
+ 
+     AUTH_MK := drivers/auth/auth.mk
+-- 
+2.43.0
+

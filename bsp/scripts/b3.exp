@@ -1,0 +1,6 @@
+#!/usr/bin/expect -f
+# SPDX-License-Identifier: BSD-3-Clause
+# The expect driver of test_b3.sh: the generic one of b4.exp (boot, run a list of
+# shell commands, power off), reporting as B3. Env: BIN, QEMU_FLAGS, B4_CMDS.
+set ::env(DRV_TAG) B3
+source [file join [file dirname [info script]] b4.exp]

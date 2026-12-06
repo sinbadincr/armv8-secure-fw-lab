@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: BSD-3-Clause
 ################################################################################
 #
 # optee-client-lab: libteec + tee-supplicant from third_party/optee_client

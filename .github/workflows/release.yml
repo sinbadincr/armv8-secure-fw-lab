@@ -1,0 +1,96 @@
+name: Release
+
+# A tag vMAJOR.MINOR.PATCH publishes a release: the images, the logs of the test
+# runs that gate it, and docs/releases/<tag>.md as the notes.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      repeat:
+        description: 'Full test runs in a row (the release gate is 10)'
+        default: '10'
+      boots:
+        description: 'Boots in the persistence check (the release gate is 10)'
+        default: '10'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    # One full run of the tests takes about half an hour on a development machine
+    # and the gate is ten runs, so a hosted runner (6 hours at most) may not finish:
+    # see docs/releases/README.md.
+    timeout-minutes: 360
+    env:
+      REPEAT: ${{ inputs.repeat || '10' }}
+      BOOTS: ${{ inputs.boots || '10' }}
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      # A clean checkout of the tag, with its submodules and no cache: the release
+      # must rebuild from the tag alone (SC-008).
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: The tag is the version of bsp/VERSION
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          version="$(sed -n 's/^PRODUCT_VERSION=//p' bsp/VERSION)"
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "$tag" != "v$version" ]; then
+            echo "tag $tag does not match PRODUCT_VERSION $version of bsp/VERSION" >&2
+            exit 1
+          fi
+          echo "VERSION_TAG=v$version" >>"$GITHUB_ENV"
+          [ -f "docs/releases/v$version.md" ] || {
+            echo "docs/releases/v$version.md (the release notes) is missing" >&2
+            exit 1
+          }
+
+      - name: Build container image
+        run: ./bsp/dock true
+
+      - name: Build the stack
+        run: ./bsp/dock make -C bsp all
+
+      - name: Tests (the release gate)
+        shell: bash
+        run: ./bsp/dock make -C bsp test REPEAT="$REPEAT" BOOTS="$BOOTS" 2>&1 | tee bsp/out/test.log
+
+      - name: Collect the release files
+        if: always()
+        run: |
+          mkdir -p release
+          cp -L bsp/out/bin/flash.bin bsp/out/bin/Image bsp/out/bin/rootfs.cpio.gz release/ || true
+          cp bsp/out/test.log release/ || true
+          cp bsp/out/bin/console.log bsp/out/bin/secure.log release/ || true
+          for b in b3 b4 b5; do
+            [ -d "bsp/out/bin/$b" ] && tar -czf "release/logs-$b.tar.gz" -C "bsp/out/bin/$b" . || true
+          done
+          ls -l release
+
+      - name: Upload the files as an artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: release/
+          if-no-files-found: ignore
+
+      # Only a tag publishes, and only when the gate passed (this step runs when
+      # every step before it succeeded).
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release/* \
+            --title "${GITHUB_REF_NAME}" \
+            --notes-file "docs/releases/${GITHUB_REF_NAME}.md"
