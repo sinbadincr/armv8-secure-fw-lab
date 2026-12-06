@@ -54,7 +54,7 @@ ifneq ($(words $(version_words) $(SKV_SECURITY_VERSION)),4)
 $(error VERSION must set PRODUCT_VERSION=MAJOR.MINOR.PATCH and SECURITY_VERSION=n)
 endif
 
-.PHONY: all optee-os u-boot tf-a buildroot linux bin run debug test data-img checkpatch keyvault-unit clean
+.PHONY: all optee-os optee-os-clone u-boot tf-a buildroot linux bin bin-clone run debug test data-img checkpatch keyvault-unit clean
 all: bin
 
 ################################################################################
@@ -86,18 +86,47 @@ patch-linux:
 # CFG_ARM_GICV3=y:    QEMU runs with gic-version=3 (same as Part A).
 # DEBUG/LOG_LEVEL:    optimized build (OPTEE_DEBUG=1 for -O0) with info logs on the secure UART.
 OPTEE_OUT := $(OUT)/optee_os
-OPTEE_FLAGS := -C $(OPTEE_SRC) O=$(OPTEE_OUT) \
+OPTEE_COMMON := -C $(OPTEE_SRC) \
 	PLATFORM=vexpress-qemu_armv8a \
 	CFG_ARM64_core=y CFG_USER_TA_TARGETS=ta_arm64 CFG_ARM_GICV3=y \
 	CROSS_COMPILE=$(CROSS_COMPILE) CROSS_COMPILE_core=$(CROSS_COMPILE) \
 	CROSS_COMPILE_ta_arm64=$(CROSS_COMPILE) \
 	DEBUG=$(OPTEE_DEBUG) CFG_TEE_CORE_LOG_LEVEL=3 \
 	TEE_IMPL_VERSION=$(call mk_var,optee_os/mk/config.mk,CFG_OPTEE_REVISION_MAJOR).$(call mk_var,optee_os/mk/config.mk,CFG_OPTEE_REVISION_MINOR)-g$(call src_rev,optee_os)
+
+# The device secret (patches/optee_os/0001-*) is the hardware unique key from
+# which secure storage is encrypted: 16 random bytes in a file that is never
+# committed (out/ is ignored). It is given to OP-TEE as 32 hex digits, read
+# when the recipe runs. With another secret, the data disk of the old device is
+# unreadable (data-model.md "Device secret").
+PROVISION   := $(OUT)/provision
+SKV_SECRET  := $(PROVISION)/device-secret
+skv_hex      = $$(od -An -tx1 -v $(1) | tr -d ' \n')
+OPTEE_FLAGS := $(OPTEE_COMMON) O=$(OPTEE_OUT) CFG_SKV_DEVICE_SECRET=$(call skv_hex,$(SKV_SECRET))
+
+$(SKV_SECRET):
+	mkdir -p $(PROVISION)
+	head -c 16 /dev/urandom >$@
+	chmod 0600 $@
+
 # TA dev kit: headers, libs and signing script that TAs (optee_test, B4) build against.
 TA_DEV_KIT := $(OPTEE_OUT)/export-ta_arm64
 
-optee-os: patch-optee-os
+optee-os: patch-optee-os $(SKV_SECRET)
 	$(MAKE) $(OPTEE_FLAGS) -j$(JOBS)
+
+# A second OP-TEE, same sources and another secret, for the clone test: storage
+# written by the first one must not be readable by it (bin-clone, below).
+OPTEE_CLONE_OUT    := $(OUT)/optee_os-clone
+SKV_SECRET_CLONE   := $(PROVISION)/device-secret.clone
+
+$(SKV_SECRET_CLONE): $(SKV_SECRET)
+	head -c 16 /dev/urandom >$@
+	chmod 0600 $@
+	@if cmp -s $@ $(SKV_SECRET); then echo "clone secret equals the device secret, run again"; exit 1; fi
+
+optee-os-clone: patch-optee-os $(SKV_SECRET_CLONE)
+	$(MAKE) $(OPTEE_COMMON) O=$(OPTEE_CLONE_OUT) CFG_SKV_DEVICE_SECRET=$(call skv_hex,$(SKV_SECRET_CLONE)) -j$(JOBS)
 
 ################################################################################
 # U-Boot (BL33): the Non-secure bootloader that loads Linux
@@ -204,6 +233,19 @@ bin: tf-a buildroot linux
 	ln -sf $(LINUX_OUT)/arch/arm64/boot/Image $(BIN)/Image
 	ln -sf $(BR_OUT)/images/rootfs.cpio.gz $(BIN)/rootfs.cpio.gz
 
+# The second instance of the clone test (test_b4.sh): the same images, except
+# OP-TEE, which has another device secret. It has its own directory, and so
+# its own data.img, which the test fills with a copy of the first one.
+BIN_CLONE := $(OUT)/bin-clone
+bin-clone: bin optee-os-clone
+	mkdir -p $(BIN_CLONE)
+	for f in bl1.bin bl2.bin bl31.bin bl33.bin Image rootfs.cpio.gz; do \
+		ln -sf $(BIN)/$$f $(BIN_CLONE)/$$f; \
+	done
+	ln -sf $(OPTEE_CLONE_OUT)/core/tee-header_v2.bin   $(BIN_CLONE)/bl32.bin
+	ln -sf $(OPTEE_CLONE_OUT)/core/tee-pager_v2.bin    $(BIN_CLONE)/bl32_extra1.bin
+	ln -sf $(OPTEE_CLONE_OUT)/core/tee-pageable_v2.bin $(BIN_CLONE)/bl32_extra2.bin
+
 ################################################################################
 # Run
 ################################################################################
@@ -254,11 +296,11 @@ TEST_SCRIPTS ?= $(sort $(wildcard $(CURDIR)/scripts/test_b*.sh))
 REPEAT       ?= 1
 BOOTS        ?=
 
-test: bin data-img
+test: bin bin-clone data-img
 	@case '$(REPEAT)' in ''|*[!0-9]*) n=0 ;; *) n='$(REPEAT)' ;; esac; \
 	[ "$$n" -ge 1 ] || { echo "test: REPEAT must be a positive number"; exit 1; }; \
 	[ -n '$(strip $(TEST_SCRIPTS))' ] || { echo "test: no test scripts"; exit 1; }; \
-	export BIN='$(BIN)' QEMU_FLAGS='$(QEMU_FLAGS)' BOOTS='$(BOOTS)'; \
+	export BIN='$(BIN)' CLONE_BIN='$(BIN_CLONE)' QEMU_FLAGS='$(QEMU_FLAGS)' BOOTS='$(BOOTS)'; \
 	i=1; while [ $$i -le $$n ]; do \
 		[ $$n -eq 1 ] || echo "test: run $$i/$$n"; \
 		failed=; \
@@ -295,6 +337,7 @@ keyvault-unit:
 CHECKPATCH    := $(TP)/linux/scripts/checkpatch.pl
 LINUX_PATCHES := $(sort $(wildcard $(CURDIR)/patches/linux/*.patch))
 TFA_PATCHES   := $(sort $(wildcard $(CURDIR)/patches/tf-a/*.patch))
+OPTEE_PATCHES := $(sort $(wildcard $(CURDIR)/patches/optee_os/*.patch))
 
 checkpatch:
 ifneq ($(LINUX_PATCHES),)
@@ -306,6 +349,11 @@ ifneq ($(TFA_PATCHES),)
 	cd $(TP)/trusted-firmware-a && $(CHECKPATCH) $(TFA_PATCHES)
 else
 	@echo "checkpatch: no TF-A patches"
+endif
+ifneq ($(OPTEE_PATCHES),)
+	cd $(TP)/optee_os && $(CHECKPATCH) $(OPTEE_PATCHES)
+else
+	@echo "checkpatch: no OP-TEE patches"
 endif
 
 # out/src/ is kept: it may hold patch work in progress, and apply-patches.sh
