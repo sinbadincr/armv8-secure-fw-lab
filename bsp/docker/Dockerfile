@@ -24,6 +24,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         qemu-system-arm expect gdb-multiarch \
         # secure storage disk image: mke2fs creates it, debugfs edits it in tests
         e2fsprogs \
+        # compiler cache for the cross builds (below)
+        ccache \
     && rm -rf /var/lib/apt/lists/*
 
 # Arm GNU Toolchain, aarch64 GNU/Linux target (glibc). One compiler for every
@@ -40,6 +42,18 @@ RUN curl -fsSL -o /tmp/tc.tar.xz \
     && tar -xJf /tmp/tc.tar.xz -C /opt/toolchains/aarch64 --strip-components=1 \
     && rm /tmp/tc.tar.xz
 
-ENV PATH=/opt/toolchains/aarch64/bin:$PATH \
+# ccache: a directory of links named like the cross tools, ahead of the toolchain in
+# PATH, so that the builds of TF-A, OP-TEE, U-Boot and Linux (which run
+# ${CROSS_COMPILE}gcc) are cached without a change to their makefiles. The cache is
+# bsp/out/home/.ccache (the home of the container user) and CI keeps it between
+# runs. A source that uses __DATE__ or __TIME__ is not cached by default, so a
+# cached object is the one the compiler would make.
+RUN mkdir -p /opt/ccache-bin \
+    && for t in gcc g++ cc c++; do \
+        ln -s /usr/bin/ccache /opt/ccache-bin/aarch64-none-linux-gnu-$t; \
+    done
+
+ENV PATH=/opt/ccache-bin:/opt/toolchains/aarch64/bin:$PATH \
+    CCACHE_MAXSIZE=2G \
     LANG=C.UTF-8 \
     BSP_CONTAINER=1
