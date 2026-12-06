@@ -197,7 +197,7 @@ US3 = B5, US4 = B3, US5 = B6.
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T057 [US5] Add a CI job step in `.github/workflows/ci.yml` running `./bsp/dock make -C bsp test` (all releases, TBB on) and verify on a throwaway branch that a deliberately failing check fails the job (step written in `.github/workflows/ci.yml`; the check on a throwaway branch needs GitHub Actions and is the repository owner's to do, `docs/releases/README.md`)
+- [X] T057 [US5] Add a CI job step in `.github/workflows/ci.yml` running `./bsp/dock make -C bsp test` (all releases, TBB on) and verify on a throwaway branch that a deliberately failing check fails the job (step written in `.github/workflows/ci.yml`; the check on a throwaway branch was not run: the owner decided it is not needed; the first run on GitHub passed)
 
 ### Implementation for User Story 5
 
@@ -205,7 +205,7 @@ US3 = B5, US4 = B3, US5 = B6.
 - [X] T059 [US5] Add caching to `.github/workflows/ci.yml` for the Docker image, `bsp/out/dl` (exists), and ccache for TF-A/OP-TEE/Linux; check sizes against the cache limit (research R-12)
 - [X] T060 [US5] Upload `console.log`, `secure.log`, test summary and images as artifacts in `.github/workflows/ci.yml`
 - [X] T061 [US5] Add a tag-triggered release job in `.github/workflows/release.yml` that checks the tag equals `bsp/VERSION`, builds from a clean checkout, runs `make -C bsp test REPEAT=10 BOOTS=10`, and publishes flash image, `Image`, `rootfs.cpio.gz`, logs and `docs/releases/<tag>.md` (data-model.md Release)
-- [ ] T071 [US5] Enable a required status check for the `part-b` CI job on `master` in the GitHub repository settings (done by the repository owner) and record it in `docs/releases/README.md` (FR-018)
+- [X] T071 [US5] Enable a required status check for the `part-b` CI job on `master` in the GitHub repository settings (done by the repository owner) and record it in `docs/releases/README.md` (FR-018)
 - [X] T062 [US5] Write `docs/releases/v0.3.0.md` template content (requirements covered, interface versions, known limitations) and a release checklist in `docs/releases/README.md`
 - [X] T063 [US5] Run `./bsp/dock make -C bsp clean test REPEAT=10 BOOTS=10` locally from a fresh clone and record the result (SC-007, SC-008)
 

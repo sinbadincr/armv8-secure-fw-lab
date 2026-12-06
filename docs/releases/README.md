@@ -43,4 +43,4 @@ its owner can change:
    `part-b` (it appears after the job has run once). Select `part-a` as well.
 3. Record the date here when it is done.
 
-Status: **not done**. This environment has no access to the repository settings.
+Status: **done**, 2026-12-06, by the repository owner (`part-b` and `part-a` on `master`).
