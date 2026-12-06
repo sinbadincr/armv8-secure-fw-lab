@@ -138,9 +138,8 @@ Measured on a boot with security version 1: the sector held two entries,
 ## Limits
 
 - **Maximum.** A counter is 32 bits, so the highest security version is 4294967295.
-  A certificate with a value above it cannot be made for this platform
-  (`cert_create` takes a 32-bit number, and a larger ASN.1 integer is read with its
-  top bits lost). Once the counter is at the maximum, only images with that same
+  TF-A reads the value of the certificate into 32 bits (`auth_mod.c:375`), so a
+  larger one would lose its top bits; that case was not tried. Once the counter is at the maximum, only images with that same
   value are accepted and no newer image can be: the platform cannot be rolled forward
   any more. `SECURITY_VERSION` in `bsp/VERSION` is a small number that is raised by
   hand, so this is not reached in practice.
