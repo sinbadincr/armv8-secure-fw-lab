@@ -1,0 +1,334 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mtriSE <mtri0162@gmail.com>
+Date: Sun, 6 Dec 2026 17:48:11 +0700
+Subject: [PATCH] firmware: add the Secure Key Vault platform services driver
+
+The secure firmware of the Secure Key Vault project offers a SiP service
+that reports the firmware version and the platform. Add a driver that
+probes on the firmware/skv-platform node the firmware adds to the device
+tree.
+
+The driver checks the UID of the service and its major interface
+revision before it trusts any other call, and shows the interface
+version, the firmware version and the platform in sysfs. A debugfs file,
+raw_call, makes a fast SiP call with a function ID that is written to it
+and returns the four result registers; it is for tests and refuses any
+ID outside the SiP range.
+
+Signed-off-by: mtriSE <mtri0162@gmail.com>
+---
+ MAINTAINERS                     |   1 +
+ drivers/firmware/Kconfig        |  11 ++
+ drivers/firmware/Makefile       |   1 +
+ drivers/firmware/skv-platform.c | 253 ++++++++++++++++++++++++++++++++
+ 4 files changed, 266 insertions(+)
+ create mode 100644 drivers/firmware/skv-platform.c
+
+diff --git a/MAINTAINERS b/MAINTAINERS
+index c396cb2d03f5f..62d7a3b688a18 100644
+--- a/MAINTAINERS
++++ b/MAINTAINERS
+@@ -23676,6 +23676,7 @@ SKV PLATFORM SERVICES
+ M:	Secure Key Vault project <skv-maintainers@example.invalid>
+ S:	Maintained
+ F:	Documentation/devicetree/bindings/firmware/skv,platform-services.yaml
++F:	drivers/firmware/skv-platform.c
+ 
+ SL28 CPLD MFD DRIVER
+ M:	Michael Walle <mwalle@kernel.org>
+diff --git a/drivers/firmware/Kconfig b/drivers/firmware/Kconfig
+index bbd2155d84838..c5cb71b82295d 100644
+--- a/drivers/firmware/Kconfig
++++ b/drivers/firmware/Kconfig
+@@ -284,6 +284,17 @@ config TURRIS_MOX_RWTM_KEYCTL
+ 
+ endif # TURRIS_MOX_RWTM
+ 
++config SKV_PLATFORM
++	bool "Secure Key Vault platform services"
++	depends on OF && ARM64
++	help
++	  Client of the SiP service of the secure firmware that reports the
++	  firmware version and the platform. It probes only when the firmware
++	  describes the service in the device tree (compatible
++	  "skv,platform-services") and shows the values in sysfs.
++
++	  If unsure, say N.
++
+ source "drivers/firmware/arm_ffa/Kconfig"
+ source "drivers/firmware/broadcom/Kconfig"
+ source "drivers/firmware/cirrus/Kconfig"
+diff --git a/drivers/firmware/Makefile b/drivers/firmware/Makefile
+index 4ddec2820c96f..6bb3fcc73cb2d 100644
+--- a/drivers/firmware/Makefile
++++ b/drivers/firmware/Makefile
+@@ -2,6 +2,7 @@
+ #
+ # Makefile for the linux kernel.
+ #
++obj-$(CONFIG_SKV_PLATFORM)	+= skv-platform.o
+ obj-$(CONFIG_ARM_SCPI_PROTOCOL)	+= arm_scpi.o
+ obj-$(CONFIG_ARM_SDE_INTERFACE)	+= arm_sdei.o
+ obj-$(CONFIG_DMI)		+= dmi_scan.o
+diff --git a/drivers/firmware/skv-platform.c b/drivers/firmware/skv-platform.c
+new file mode 100644
+index 0000000000000..aba7d348bc1a8
+--- /dev/null
++++ b/drivers/firmware/skv-platform.c
+@@ -0,0 +1,253 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Secure Key Vault platform services
++ *
++ * Client of a SiP service of the secure firmware (BL31 of TF-A) that tells the
++ * firmware version and the platform. The device tree node
++ * firmware/skv-platform, added by the firmware, makes the driver probe. The
++ * interface is the one of docs/SIP_SMC_ABI.md of the project, version 1.x:
++ *
++ *	0x8200ff01	UID of the service
++ *	0x8200ff03	revision of the interface: major, minor
++ *	0x82000001	firmware version: status, major, minor, patch
++ *	0x82000002	platform: status, FourCC, board revision
++ *
++ * The driver checks the UID, so that another SiP service is not taken for this
++ * one, and the major revision.
++ */
++
++#include <linux/arm-smccc.h>
++#include <linux/debugfs.h>
++#include <linux/device.h>
++#include <linux/fs.h>
++#include <linux/kernel.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/string.h>
++#include <linux/uaccess.h>
++
++#define SKV_SIP_UID		0x8200ff01
++#define SKV_SIP_REVISION	0x8200ff03
++#define SKV_SIP_FW_VERSION	0x82000001
++#define SKV_SIP_PLATFORM_ID	0x82000002
++
++#define SKV_ABI_MAJOR		1
++
++/* a92102cb-3729-4f10-848e-bba7162e3694, as the four words of the UID call */
++static const u32 skv_uid[4] = {
++	0xcb0221a9, 0x104f2937, 0xa7bb8e84, 0x94362e16,
++};
++
++struct skv_platform {
++	u32 abi_minor;
++	u32 fw_major;
++	u32 fw_minor;
++	u32 fw_patch;
++	u32 platform;		/* four characters, first one in bits 31:24 */
++	u32 board_rev;
++
++	struct dentry *dir;
++	struct mutex lock;	/* protects raw */
++	u32 raw[4];		/* the registers returned by the last raw call */
++};
++
++/* One SMC. The service is SMC32: the results are the low 32 bits of x0..x3. */
++static void skv_call(u32 fid, u32 out[4])
++{
++	struct arm_smccc_res res;
++
++	arm_smccc_smc(fid, 0, 0, 0, 0, 0, 0, 0, &res);
++	out[0] = lower_32_bits(res.a0);
++	out[1] = lower_32_bits(res.a1);
++	out[2] = lower_32_bits(res.a2);
++	out[3] = lower_32_bits(res.a3);
++}
++
++static ssize_t abi_version_show(struct device *dev,
++				struct device_attribute *attr, char *buf)
++{
++	struct skv_platform *skv = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "%u.%u\n", SKV_ABI_MAJOR, skv->abi_minor);
++}
++static DEVICE_ATTR_RO(abi_version);
++
++static ssize_t firmware_version_show(struct device *dev,
++				     struct device_attribute *attr, char *buf)
++{
++	struct skv_platform *skv = dev_get_drvdata(dev);
++
++	return sysfs_emit(buf, "%u.%u.%u\n", skv->fw_major, skv->fw_minor,
++			  skv->fw_patch);
++}
++static DEVICE_ATTR_RO(firmware_version);
++
++static ssize_t platform_id_show(struct device *dev,
++				struct device_attribute *attr, char *buf)
++{
++	struct skv_platform *skv = dev_get_drvdata(dev);
++	char name[5];
++	int i;
++
++	for (i = 0; i < 4; i++)
++		name[i] = (skv->platform >> (24 - 8 * i)) & 0xff;
++	name[4] = '\0';
++
++	return sysfs_emit(buf, "%s rev %u\n", name, skv->board_rev);
++}
++static DEVICE_ATTR_RO(platform_id);
++
++static struct attribute *skv_platform_attrs[] = {
++	&dev_attr_abi_version.attr,
++	&dev_attr_firmware_version.attr,
++	&dev_attr_platform_id.attr,
++	NULL
++};
++ATTRIBUTE_GROUPS(skv_platform);
++
++/*
++ * debugfs raw_call, for tests: write a function ID in hex, read the four
++ * registers that came back. Only fast calls of the SiP range are made.
++ */
++static ssize_t raw_call_write(struct file *file, const char __user *ubuf,
++			      size_t len, loff_t *ppos)
++{
++	struct skv_platform *skv = file->private_data;
++	u32 fid, out[4];
++	char buf[16];
++	int ret;
++
++	if (len >= sizeof(buf))
++		return -EINVAL;
++	if (copy_from_user(buf, ubuf, len))
++		return -EFAULT;
++	buf[len] = '\0';
++
++	ret = kstrtou32(buf, 16, &fid);
++	if (ret)
++		return ret;
++	if (!ARM_SMCCC_IS_FAST_CALL(fid) ||
++	    ARM_SMCCC_OWNER_NUM(fid) != ARM_SMCCC_OWNER_SIP)
++		return -EINVAL;
++
++	skv_call(fid, out);
++
++	mutex_lock(&skv->lock);
++	memcpy(skv->raw, out, sizeof(out));
++	mutex_unlock(&skv->lock);
++
++	return len;
++}
++
++static ssize_t raw_call_read(struct file *file, char __user *ubuf, size_t len,
++			     loff_t *ppos)
++{
++	struct skv_platform *skv = file->private_data;
++	char buf[80];
++	int n;
++
++	mutex_lock(&skv->lock);
++	n = scnprintf(buf, sizeof(buf), "w0=0x%08x w1=0x%08x w2=0x%08x w3=0x%08x\n",
++		      skv->raw[0], skv->raw[1], skv->raw[2], skv->raw[3]);
++	mutex_unlock(&skv->lock);
++
++	return simple_read_from_buffer(ubuf, len, ppos, buf, n);
++}
++
++static const struct file_operations raw_call_fops = {
++	.owner = THIS_MODULE,
++	.open = simple_open,
++	.read = raw_call_read,
++	.write = raw_call_write,
++	.llseek = default_llseek,
++};
++
++static int skv_platform_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct skv_platform *skv;
++	const char *method;
++	u32 r[4];
++	int ret;
++
++	ret = of_property_read_string(dev->of_node, "method", &method);
++	if (ret) {
++		dev_err(dev, "missing \"method\" property\n");
++		return ret;
++	}
++	if (strcmp(method, "smc")) {
++		dev_err(dev, "unsupported method \"%s\"\n", method);
++		return -EINVAL;
++	}
++
++	skv = devm_kzalloc(dev, sizeof(*skv), GFP_KERNEL);
++	if (!skv)
++		return -ENOMEM;
++	mutex_init(&skv->lock);
++
++	skv_call(SKV_SIP_UID, r);
++	if (memcmp(r, skv_uid, sizeof(skv_uid))) {
++		dev_err(dev, "the SiP service is not the SKV platform service\n");
++		return -ENODEV;
++	}
++
++	skv_call(SKV_SIP_REVISION, r);
++	if (r[0] != SKV_ABI_MAJOR) {
++		dev_err(dev, "interface version %u.%u is not supported\n", r[0],
++			r[1]);
++		return -ENODEV;
++	}
++	skv->abi_minor = r[1];
++
++	skv_call(SKV_SIP_FW_VERSION, r);
++	if (r[0]) {
++		dev_err(dev, "firmware version call failed: 0x%08x\n", r[0]);
++		return -EIO;
++	}
++	skv->fw_major = r[1];
++	skv->fw_minor = r[2];
++	skv->fw_patch = r[3];
++
++	skv_call(SKV_SIP_PLATFORM_ID, r);
++	if (r[0]) {
++		dev_err(dev, "platform id call failed: 0x%08x\n", r[0]);
++		return -EIO;
++	}
++	skv->platform = r[1];
++	skv->board_rev = r[2];
++
++	platform_set_drvdata(pdev, skv);
++
++	skv->dir = debugfs_create_dir("skv_platform", NULL);
++	debugfs_create_file("raw_call", 0600, skv->dir, skv, &raw_call_fops);
++
++	dev_info(dev, "interface %u.%u, firmware %u.%u.%u\n", SKV_ABI_MAJOR,
++		 skv->abi_minor, skv->fw_major, skv->fw_minor, skv->fw_patch);
++
++	return 0;
++}
++
++static void skv_platform_remove(struct platform_device *pdev)
++{
++	struct skv_platform *skv = platform_get_drvdata(pdev);
++
++	debugfs_remove_recursive(skv->dir);
++}
++
++static const struct of_device_id skv_platform_of_match[] = {
++	{ .compatible = "skv,platform-services" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, skv_platform_of_match);
++
++static struct platform_driver skv_platform_driver = {
++	.probe = skv_platform_probe,
++	.remove = skv_platform_remove,
++	.driver = {
++		.name = "skv-platform",
++		.of_match_table = skv_platform_of_match,
++		.dev_groups = skv_platform_groups,
++	},
++};
++builtin_platform_driver(skv_platform_driver);
+-- 
+2.43.0
+

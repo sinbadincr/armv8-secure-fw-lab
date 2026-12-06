@@ -483,9 +483,11 @@ LINUX_PATCHES := $(sort $(wildcard $(CURDIR)/patches/linux/*.patch))
 TFA_PATCHES   := $(sort $(wildcard $(CURDIR)/patches/tf-a/*.patch))
 OPTEE_PATCHES := $(sort $(wildcard $(CURDIR)/patches/optee_os/*.patch))
 
-checkpatch:
+# The Linux patches are checked in the patched worktree: checkpatch looks for the
+# bindings of a compatible string in the tree, and ours come with the patches.
+checkpatch: patch-linux
 ifneq ($(LINUX_PATCHES),)
-	cd $(TP)/linux && $(CHECKPATCH) $(LINUX_PATCHES)
+	cd $(LINUX_SRC) && $(CHECKPATCH) $(LINUX_PATCHES)
 else
 	@echo "checkpatch: no Linux patches"
 endif
