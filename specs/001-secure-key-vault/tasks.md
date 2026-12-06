@@ -106,7 +106,7 @@ US3 = B5, US4 = B3, US5 = B6.
 
 ### Verification for User Story 2
 
-- [ ] T027 [US2] Verify per research R-08: default HUK source on `vexpress` (`core/kernel/otp_stubs.c`), tee-supplicant storage path in the pinned `optee_client`, `/dev/vda` naming for virtio-mmio block on QEMU `virt` with `bsp/configs/linux.config`; record in `docs/design/device-binding.md`
+- [X] T027 [US2] Verify per research R-08: default HUK source on `vexpress` (`core/kernel/otp_stubs.c`), tee-supplicant storage path in the pinned `optee_client`, `/dev/vda` naming for virtio-mmio block on QEMU `virt` with `bsp/configs/linux.config`; record in `docs/design/device-binding.md`
 
 ### Tests for User Story 2 ⚠️ (write first, must fail)
 
@@ -117,8 +117,8 @@ US3 = B5, US4 = B3, US5 = B6.
 - [ ] T069 [US2] Add a provisioning power-loss check to `bsp/scripts/test_b4.sh`: run `keyvault provision` and kill QEMU after a random delay of 0–500 ms, 20 times on a fresh `data.img` each time; after each reboot `keyvault status` reports absent or present and `keyvault sign` either exits 2 or succeeds; a single exit 3 from the first command is accepted only if the following commands report absent / exit 2 (data-model.md Device key "States")
 - [X] T072 [US2] Write Linux patch `bsp/patches/linux/0001-tee-optee-fail-requests-when-no-supplicant-is-runnin.patch` so a request fails instead of waiting without tee-supplicant, with `bsp/scripts/b4.exp` and a first `bsp/scripts/test_b4.sh` check (decision in `docs/design/keyvault-ta.md`)
 - [ ] T070 [US2] Add a supplicant-down check to `bsp/scripts/test_b4.sh`: stop tee-supplicant, `keyvault sign` exits 5 within 10 s (spec edge case "Linux helper not running"; extends the xtest check from T072)
-- [ ] T029 [US2] Add a `data-img` target in `bsp/Makefile` creating `bsp/out/bin/data.img` (ext4, 64 MiB, `mke2fs`) and add the virtio-blk drive to `QEMU_FLAGS` (research R-08); enable `VIRTIO_BLK`, `VIRTIO_MMIO`, `EXT4_FS` in `bsp/configs/linux.config` if not already in arm64 defconfig
-- [ ] T030 [US2] Change `bsp/br-ext/package/optee-client-lab/S30optee` to mount `/dev/vda` on `/var/lib/tee` before starting tee-supplicant, failing clearly if the disk is missing (spec edge case: storage unavailable)
+- [ ] T029 [US2] Add a `data-img` target in `bsp/Makefile` creating `bsp/out/bin/data.img` (ext4, 64 MiB, `mke2fs`) and add the virtio-blk drive to `QEMU_FLAGS` (research R-08); (`VIRTIO_BLK`, `VIRTIO_MMIO`, `EXT4_FS` are already in the arm64 defconfig, T027)
+- [ ] T030 [US2] Change `bsp/br-ext/package/optee-client-lab/S30optee` to mount `/dev/vda` on `/var/lib/tee` before starting tee-supplicant and give user `teesuppl` write access to it (T027), failing clearly if the disk is missing (spec edge case: storage unavailable)
 - [ ] T031 [US2] Write OP-TEE patch `bsp/patches/optee_os/0001-plat-vexpress-qemu-device-unique-HUK.patch`: implement `tee_otp_get_hw_unique_key()` from `CFG_SKV_DEVICE_SECRET` for `vexpress-qemu_armv8a`, build error if unset (data-model.md Device secret, Stored key data)
 - [ ] T032 [US2] Write `bsp/scripts/provision-device.sh` generating 16 random bytes into `bsp/out/provision/device-secret` (refuse to overwrite without `--force`) and creating `data.img`; pass the secret to OP-TEE as `CFG_SKV_DEVICE_SECRET` in `bsp/Makefile` (data-model.md Device secret)
 - [ ] T033 [US2] Run `./bsp/dock make -C bsp test`; fix until all `test_b4.sh` persistence, clone and tamper checks pass and B1 still passes
