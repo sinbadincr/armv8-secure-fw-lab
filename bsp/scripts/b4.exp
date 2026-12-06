@@ -1,0 +1,66 @@
+#!/usr/bin/expect -f
+# Drive one boot for the B4 checks: wait for the login prompt, run a list of
+# shell commands one at a time, power off. Everything on the console is logged
+# to $BIN/console.log; test_b4.sh checks that log afterwards.
+#
+# In the list, empty lines and lines starting with "#" are skipped. A command
+# that fails does not stop the run; one that does not return does. The function
+# "dump FILE", defined here, prints a file as base64 between "@@FILE FILE" and
+# "@@END" so that the test can copy it to the host.
+#
+# Env: BIN (out/bin), QEMU_FLAGS, B4_CMDS (the command list).
+
+set timeout 300
+log_user 1
+log_file -noappend "$env(BIN)/console.log"
+
+proc fail {msg} {
+    puts "\nB4: FAIL $msg"
+    exit 1
+}
+
+# run COMMAND: type COMMAND and wait until the shell is back. The typed line
+# holds "$?" where the output holds digits, so only the output matches.
+proc run {command} {
+    send "$command; echo CMD-END-\$?\r"
+    expect {
+        -re {CMD-END-[0-9]+} {}
+        timeout { fail "no return from: $command" }
+        eof     { fail "QEMU exited during: $command" }
+    }
+    expect {
+        "# " {}
+        timeout { fail "no shell prompt after: $command" }
+    }
+}
+
+set f [open $env(B4_CMDS)]
+set commands [split [read $f] "\n"]
+close $f
+
+spawn sh -c "cd '$env(BIN)' && exec qemu-system-aarch64 $env(QEMU_FLAGS)"
+
+expect {
+    "login:" {}
+    timeout  { fail "timeout waiting for the login prompt" }
+    eof      { fail "QEMU exited before the login prompt" }
+}
+send "root\r"
+expect {
+    "# " {}
+    timeout { fail "no shell prompt after login" }
+}
+
+run {dump() { echo "@@FILE $1"; base64 "$1"; echo @@END; }}
+foreach command $commands {
+    if {$command eq "" || [string index $command 0] eq "#"} continue
+    run $command
+}
+
+send "poweroff\r"
+set timeout 120
+expect {
+    eof {}
+    timeout { fail "QEMU did not exit after poweroff" }
+}
+exit 0
