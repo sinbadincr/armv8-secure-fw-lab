@@ -54,7 +54,7 @@ ifneq ($(words $(version_words) $(SKV_SECURITY_VERSION)),4)
 $(error VERSION must set PRODUCT_VERSION=MAJOR.MINOR.PATCH and SECURITY_VERSION=n)
 endif
 
-.PHONY: all optee-os u-boot tf-a buildroot linux bin run debug test checkpatch keyvault-unit clean
+.PHONY: all optee-os u-boot tf-a buildroot linux bin run debug test data-img checkpatch keyvault-unit clean
 all: bin
 
 ################################################################################
@@ -215,16 +215,30 @@ bin: tf-a buildroot linux
 #               an option ROM that is not in the container).
 # Serial 0 (UART0 0x09000000): TF-A, U-Boot, Linux -> terminal.
 # Serial 1 (UART1 0x09040000, secure-only with secure=on): OP-TEE -> secure.log.
+# -drive/-device: the persistent data disk (virtio-mmio block device, /dev/vda in
+#               Linux), where tee-supplicant keeps secure storage. The file name
+#               is relative because QEMU runs in the bin directory; the test also
+#               boots a second instance from another directory.
 QEMU_FLAGS := -M virt,secure=on,virtualization=off,gic-version=3,acpi=off \
 	-cpu cortex-a53 -smp $(SMP) -m 1024 -nographic -nic none \
 	-bios bl1.bin -semihosting-config enable=on,target=native \
-	-serial mon:stdio -serial file:secure.log
+	-serial mon:stdio -serial file:secure.log \
+	-drive if=none,file=data.img,format=raw,id=data \
+	-device virtio-blk-device,drive=data
 
-run: bin
+# The data disk: 64 MiB ext4, created when missing and then kept, so the secure
+# storage on it survives reboots and rebuilds. Delete the file to start over.
+DATA_IMG := $(BIN)/data.img
+data-img: $(DATA_IMG)
+$(DATA_IMG):
+	mkdir -p $(BIN)
+	mke2fs -q -t ext4 -F $@ 64M
+
+run: bin data-img
 	@echo "OP-TEE log: $(BIN)/secure.log   Quit QEMU: Ctrl-A then X"
 	cd $(BIN) && qemu-system-aarch64 $(QEMU_FLAGS)
 
-debug: bin
+debug: bin data-img
 	@echo "Waiting for GDB on :1234 (gdb-multiarch, target remote :1234)"
 	cd $(BIN) && qemu-system-aarch64 $(QEMU_FLAGS) -s -S
 
@@ -240,7 +254,7 @@ TEST_SCRIPTS ?= $(sort $(wildcard $(CURDIR)/scripts/test_b*.sh))
 REPEAT       ?= 1
 BOOTS        ?=
 
-test: bin
+test: bin data-img
 	@case '$(REPEAT)' in ''|*[!0-9]*) n=0 ;; *) n='$(REPEAT)' ;; esac; \
 	[ "$$n" -ge 1 ] || { echo "test: REPEAT must be a positive number"; exit 1; }; \
 	[ -n '$(strip $(TEST_SCRIPTS))' ] || { echo "test: no test scripts"; exit 1; }; \
