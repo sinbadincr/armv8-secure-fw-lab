@@ -35,7 +35,7 @@ Expected: values match [sip-smc-abi.md](contracts/sip-smc-abi.md); system keeps 
 ## B4: sign and verify (R2)
 
 ```sh
-dev# keyvault sign -i /etc/hostname -o /tmp/s.der      # exit 2: no key provisioned
+dev# keyvault sign -i /etc/hostname -o /tmp/s.der      # exit 2: no key provisioned (a new device)
 dev# keyvault provision                                # created
 dev# keyvault provision                                # exists
 dev# keyvault pubkey -o /tmp/pub.pem
