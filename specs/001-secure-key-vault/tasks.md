@@ -38,10 +38,10 @@ US3 = B5, US4 = B3, US5 = B6.
 
 **Purpose**: Directory layout, version file, and container packages used by every release
 
-- [ ] T001 Create directories `bsp/patches/tf-a/`, `bsp/patches/optee_os/`, `bsp/patches/linux/`, `bsp/keyvault/{ta,lib,cli}/`, `docs/design/`, `docs/releases/` with a short `README.md` in `bsp/patches/` describing the patch workflow (research R-02)
-- [ ] T002 Create `bsp/VERSION` with `PRODUCT_VERSION=0.3.0` and `SECURITY_VERSION=1` and parse it in `bsp/Makefile` into `SKV_VER_MAJOR/MINOR/PATCH` and `SKV_SECURITY_VERSION` (research R-11)
-- [ ] T003 [P] Add `e2fsprogs` and `expect` (if missing) to `bsp/docker/Dockerfile`, keeping the pinned base image digest
-- [ ] T004 [P] Confirm `bsp/out/` (with `provision/`, `test-keys/`, `src/` under it), `*.pem`, `*.key` and `test-keys/` are ignored in `.gitignore`; add any missing pattern
+- [X] T001 Create directories `bsp/patches/tf-a/`, `bsp/patches/optee_os/`, `bsp/patches/linux/`, `bsp/keyvault/{ta,lib,cli}/`, `docs/design/`, `docs/releases/` with a short `README.md` in `bsp/patches/` describing the patch workflow (research R-02)
+- [X] T002 Create `bsp/VERSION` with `PRODUCT_VERSION=0.3.0` and `SECURITY_VERSION=1` and parse it in `bsp/Makefile` into `SKV_VER_MAJOR/MINOR/PATCH` and `SKV_SECURITY_VERSION` (research R-11)
+- [X] T003 [P] Add `e2fsprogs` and `expect` (if missing) to `bsp/docker/Dockerfile`, keeping the pinned base image digest
+- [X] T004 [P] Confirm `bsp/out/` (with `provision/`, `test-keys/`, `src/` under it), `*.pem`, `*.key` and `test-keys/` are ignored in `.gitignore`; add any missing pattern
 
 ---
 
@@ -51,12 +51,12 @@ US3 = B5, US4 = B3, US5 = B6.
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T005 Write `bsp/scripts/apply-patches.sh <component>`: create a git worktree of the pinned submodule commit at `bsp/out/src/<component>`, `git am` all `bsp/patches/<component>/*.patch`, write a stamp with the sha256 of the patch set, recreate the worktree when the stamp differs (research R-02)
-- [ ] T006 Change `bsp/Makefile` so TF-A, OP-TEE OS and Linux build from `bsp/out/src/<component>` via `apply-patches.sh` (add `patch-tf-a`, `patch-optee-os`, `patch-linux` prerequisites); with no patches present the build output must be identical to B1
-- [ ] T007 Run `./bsp/dock make -C bsp clean all test` and confirm `test_b1.sh` still passes and `git -C third_party/<each> status` is clean
-- [ ] T008 Extract the shared check helpers (`check`, panic scan, log paths) from `bsp/scripts/test_b1.sh` into `bsp/scripts/lib.sh` and source it from `test_b1.sh`
-- [ ] T009 Add a `test` aggregator in `bsp/Makefile` that runs every `bsp/scripts/test_b*.sh` present in order, fails if any fails, and supports `REPEAT=n` (repeat the full set n times, stop on first failure) and passes `BOOTS=n` to `test_b4.sh`
-- [ ] T010 [P] Add a `checkpatch` target in `bsp/Makefile` that runs the Linux tree's `scripts/checkpatch.pl` on `bsp/patches/linux/*.patch` and TF-A's checkpatch config on `bsp/patches/tf-a/*.patch`
+- [X] T005 Write `bsp/scripts/apply-patches.sh <component>`: create a git worktree of the pinned submodule commit at `bsp/out/src/<component>`, `git am` all `bsp/patches/<component>/*.patch`, write a stamp with the sha256 of the patch set, recreate the worktree when the stamp differs (research R-02)
+- [X] T006 Change `bsp/Makefile` so TF-A, OP-TEE OS and Linux build from `bsp/out/src/<component>` via `apply-patches.sh` (add `patch-tf-a`, `patch-optee-os`, `patch-linux` prerequisites); with no patches present the build output must be identical to B1
+- [X] T007 Run `./bsp/dock make -C bsp clean all test` and confirm `test_b1.sh` still passes and `git -C third_party/<each> status` is clean
+- [X] T008 Extract the shared check helpers (`check`, panic scan, log paths) from `bsp/scripts/test_b1.sh` into `bsp/scripts/lib.sh` and source it from `test_b1.sh`
+- [X] T009 Add a `test` aggregator in `bsp/Makefile` that runs every `bsp/scripts/test_b*.sh` present in order, fails if any fails, and supports `REPEAT=n` (repeat the full set n times, stop on first failure) and passes `BOOTS=n` to `test_b4.sh`
+- [X] T010 [P] Add a `checkpatch` target in `bsp/Makefile` that runs the Linux tree's `scripts/checkpatch.pl` on `bsp/patches/linux/*.patch` and TF-A's checkpatch config on `bsp/patches/tf-a/*.patch`
 
 **Checkpoint**: Patched-build pipeline and test harness ready; B1 still green
 
@@ -70,27 +70,27 @@ US3 = B5, US4 = B3, US5 = B6.
 
 ### Verification and contracts for User Story 1
 
-- [ ] T011 [US1] Verify OP-TEE 4.11.0 constants and behavior per research R-06 (`TEE_ALG_ECDSA_SHA256` name, `TEE_ECC_CURVE_NIST_P256`, atomic persistent object creation in `core/tee/tee_ree_fs.c`); record sources in `docs/design/keyvault-ta.md`
-- [ ] T012 [P] [US1] Verify DER layouts per research R-07 (RFC 5480 SubjectPublicKeyInfo for prime256v1, RFC 3279 ECDSA-Sig-Value); record in `docs/design/keyvault-ta.md`
-- [ ] T013 [US1] Publish `docs/KEYVAULT_API.md` from `specs/001-secure-key-vault/contracts/keyvault-ta.md`, `libkeyvault.md`, `keyvault-cli.md`, including the generated TA UUID and the TEE error → `kv_status` → CLI exit code table
+- [X] T011 [US1] Verify OP-TEE 4.11.0 constants and behavior per research R-06 (`TEE_ALG_ECDSA_SHA256` name, `TEE_ECC_CURVE_NIST_P256`, atomic persistent object creation in `core/tee/tee_ree_fs.c`); record sources in `docs/design/keyvault-ta.md`
+- [X] T012 [P] [US1] Verify DER layouts per research R-07 (RFC 5480 SubjectPublicKeyInfo for prime256v1, RFC 3279 ECDSA-Sig-Value); record in `docs/design/keyvault-ta.md`
+- [X] T013 [US1] Publish `docs/KEYVAULT_API.md` from `specs/001-secure-key-vault/contracts/keyvault-ta.md`, `libkeyvault.md`, `keyvault-cli.md`, including the generated TA UUID and the TEE error → `kv_status` → CLI exit code table
 
 ### Tests for User Story 1 ⚠️ (write first, must fail)
 
-- [ ] T014 [US1] Write `bsp/scripts/b4.exp` (boot, run a command list, print files as base64 between markers, poweroff) and `bsp/scripts/test_b4.sh` sign checks: sign without key exits 2; provision prints `created` then `exists`; host `openssl dgst -sha256 -verify` succeeds; one-byte change fails verification
-- [ ] T015 [US1] Add the export sweep to `bsp/scripts/test_b4.sh` and a test helper `bsp/keyvault/cli/kv-probe.c` (built only for tests) that calls TA command IDs 0–255 and wrong parameter types, checking each result against `contracts/keyvault-ta.md` (only commands 0–3 succeed; outputs are public data only, data-model.md Device key.Export); also check that every Key Vault TA line in `secure.log` matches the allowed format `KV: cmd=<n> len=<n> res=0x<hex>` from `contracts/keyvault-ta.md` and nothing else
-- [ ] T016 [P] [US1] Add SHA-256 (FIPS 180-4 vectors) and DER encoding unit tests in `bsp/keyvault/lib/test/test_lib.c`, run on the host in the container by `make -C bsp keyvault-unit`
+- [X] T014 [US1] Extend `bsp/scripts/b4.exp` (boot, run a command list, print files as base64 between markers, poweroff) and `bsp/scripts/test_b4.sh` (both started in T072) with sign checks: sign without key exits 2; provision prints `created` then `exists`; host `openssl dgst -sha256 -verify` succeeds; one-byte change fails verification
+- [X] T015 [US1] Add the export sweep to `bsp/scripts/test_b4.sh` and a test helper `bsp/keyvault/cli/kv-probe.c` (built only for tests) that calls TA command IDs 0–255 and wrong parameter types, checking each result against `contracts/keyvault-ta.md` (only commands 0–3 succeed; outputs are public data only, data-model.md Device key.Export); also check that every Key Vault TA line in `secure.log` matches the allowed format `KV: cmd=<n> len=<n> res=0x<hex>` from `contracts/keyvault-ta.md` and nothing else
+- [X] T016 [P] [US1] Add SHA-256 (FIPS 180-4 vectors) and DER encoding unit tests (include `r`/`s` with leading zeros and with the top bit set, `docs/design/keyvault-ta.md`) in `bsp/keyvault/lib/test/test_lib.c`, run on the host in the container by `make -C bsp keyvault-unit`
 
 ### Implementation for User Story 1
 
-- [ ] T017 [US1] Create TA skeleton `bsp/keyvault/ta/` (`Makefile`, `sub.mk`, `user_ta_header_defines.h` with flags `TA_FLAG_SINGLE_INSTANCE | TA_FLAG_MULTI_SESSION`, `include/keyvault_ta.h` with UUID and command IDs from `contracts/keyvault-ta.md`)
-- [ ] T018 [US1] Implement `KV_CMD_GET_INFO` and `KV_CMD_PROVISION` in `bsp/keyvault/ta/keyvault_ta.c`: generate the key in a transient object and create the persistent object without overwrite (data-model.md Device key.Object ID, Device key.Type, Device key.Attributes, Device key.Access flags, Device key.Count; state machine in data-model.md Device key "States")
-- [ ] T019 [US1] Implement `KV_CMD_GET_PUBKEY` and `KV_CMD_SIGN_DIGEST` in `bsp/keyvault/ta/keyvault_ta.c` (data-model.md Device key.Export, Signature request.Input to TA, Signature request.TA output), with parameter-type and size checks and the error table from `contracts/keyvault-ta.md`
-- [ ] T020 [P] [US1] Implement SHA-256 in `bsp/keyvault/lib/sha256.c` and DER encoders in `bsp/keyvault/lib/der.c` (data-model.md Public key, Signature request.Library output)
-- [ ] T021 [US1] Implement `bsp/keyvault/lib/keyvault.c` and `bsp/keyvault/lib/include/keyvault.h` per `contracts/libkeyvault.md` (data-model.md Signature request.Input to library), soname `libkeyvault.so.1`, TA major-version check in `kv_open`
-- [ ] T022 [US1] Implement the CLI `bsp/keyvault/cli/keyvault.c` per `contracts/keyvault-cli.md` (commands, PEM/DER output, exit codes)
-- [ ] T023 [US1] Add Buildroot package `bsp/br-ext/package/keyvault/` (`Config.in`, `keyvault.mk`) building TA against `LAB_TA_DEV_KIT_DIR`, installing `<uuid>.ta` to `/lib/optee_armtz/`, the library and CLI; enable it in `bsp/configs/buildroot_defconfig` and `bsp/br-ext/Config.in`
+- [X] T017 [US1] Create TA skeleton `bsp/keyvault/ta/` (`Makefile`, `sub.mk`, `user_ta_header_defines.h` with flags `TA_FLAG_SINGLE_INSTANCE | TA_FLAG_MULTI_SESSION`, `include/keyvault_ta.h` with UUID and command IDs from `contracts/keyvault-ta.md`)
+- [X] T018 [US1] Implement `KV_CMD_GET_INFO` and `KV_CMD_PROVISION` in `bsp/keyvault/ta/keyvault_ta.c`: generate the key in a transient object and create the persistent object without overwrite (data-model.md Device key.Object ID, Device key.Type, Device key.Attributes, Device key.Access flags, Device key.Count; state machine in data-model.md Device key "States"); `GET_INFO` returns storage errors instead of "absent", and the key usage is restricted before storing (`docs/design/keyvault-ta.md`)
+- [X] T019 [US1] Implement `KV_CMD_GET_PUBKEY` and `KV_CMD_SIGN_DIGEST` in `bsp/keyvault/ta/keyvault_ta.c` (data-model.md Device key.Export, Signature request.Input to TA, Signature request.TA output), with parameter-type and size checks and the error table from `contracts/keyvault-ta.md`; left-pad X and Y to 32 bytes (`docs/design/keyvault-ta.md`)
+- [X] T020 [P] [US1] Implement SHA-256 in `bsp/keyvault/lib/sha256.c` and DER and PEM encoders in `bsp/keyvault/lib/der.c`, to the interfaces already declared in `sha256.h` and `der.h` (T016) (data-model.md Public key, Signature request.Library output)
+- [X] T021 [US1] Implement `bsp/keyvault/lib/keyvault.c` and `bsp/keyvault/lib/include/keyvault.h` per `contracts/libkeyvault.md` (data-model.md Signature request.Input to library), soname `libkeyvault.so.1`, TA major-version check in `kv_open`
+- [X] T022 [US1] Implement the CLI `bsp/keyvault/cli/keyvault.c` per `contracts/keyvault-cli.md` (commands, PEM/DER output, exit codes)
+- [ ] T023 [US1] Add Buildroot package `bsp/br-ext/package/keyvault/` (`Config.in`, `keyvault.mk`) building TA against `LAB_TA_DEV_KIT_DIR`, installing `<uuid>.ta` to `/lib/optee_armtz/`, the library, the CLI and the test helper `kv-probe` (T015, to `/usr/libexec/keyvault/`; build it against `libteec` only); enable it in `bsp/configs/buildroot_defconfig` and `bsp/br-ext/Config.in`
 - [ ] T024 [US1] Build and run `./bsp/dock make -C bsp test`; fix until `test_b4.sh` sign checks, export sweep and `keyvault-unit` pass and SC-006 (< 1 s per sign) holds
-- [ ] T025 [P] [US1] Write `docs/THREAT_MODEL.md`: attacker (root on Linux, physical access to storage), assets (device key, firmware integrity), threats and mitigations for the signing path (FR-020)
+- [ ] T025 [P] [US1] Write `docs/THREAT_MODEL.md`: attacker (root on Linux, physical access to storage), assets (device key, firmware integrity), threats and mitigations for the signing path (FR-020), including that corrupt storage is deleted (the device then looks unprovisioned) and that an older copy of the storage is accepted
 - [ ] T068 [US1] Add a concurrency check to `bsp/scripts/test_b4.sh`: 4 parallel `keyvault sign` runs on different files, all signatures verify on the host (spec edge case "many applications sign at the same time")
 - [ ] T026 [P] [US1] Write `docs/design/pkcs11-vs-keyvault.md` comparing with OP-TEE's PKCS#11 TA and explaining the choice (FR-022)
 
@@ -110,12 +110,13 @@ US3 = B5, US4 = B3, US5 = B6.
 
 ### Tests for User Story 2 ⚠️ (write first, must fail)
 
-- [ ] T028 [US2] Extend `bsp/scripts/test_b4.sh` with persistence over `BOOTS` consecutive boots (default 2; the release gate in T061/T063 sets `BOOTS=10`, SC-003; same PEM on every boot), clone test (second OP-TEE build with another device secret, same `data.img` → `keyvault sign` exit 3), and tamper test (host flips one byte in a TA storage file inside `data.img` with `debugfs` → exit 3)
+- [ ] T028 [US2] Extend `bsp/scripts/test_b4.sh` with persistence over `BOOTS` consecutive boots (default 2; the release gate in T061/T063 sets `BOOTS=10`, SC-003; same PEM on every boot), clone test (second OP-TEE build with another device secret, same `data.img` → `keyvault sign` exit 3, then exit 2), and tamper test (host alters data that OP-TEE reads in a TA storage file inside `data.img` with `debugfs` → exit 3, then exit 2)
 
 ### Implementation for User Story 2
 
-- [ ] T069 [US2] Add a provisioning power-loss check to `bsp/scripts/test_b4.sh`: run `keyvault provision` and kill QEMU after a random delay of 0–500 ms, 20 times on a fresh `data.img` each time; after each reboot `keyvault status` reports absent or present and `keyvault sign` either exits 2 or succeeds (data-model.md Device key "States")
-- [ ] T070 [US2] Add a supplicant-down check to `bsp/scripts/test_b4.sh`: stop tee-supplicant, `keyvault sign` exits 4 or 5 within 10 s (spec edge case "Linux helper not running")
+- [ ] T069 [US2] Add a provisioning power-loss check to `bsp/scripts/test_b4.sh`: run `keyvault provision` and kill QEMU after a random delay of 0–500 ms, 20 times on a fresh `data.img` each time; after each reboot `keyvault status` reports absent or present and `keyvault sign` either exits 2 or succeeds; a single exit 3 from the first command is accepted only if the following commands report absent / exit 2 (data-model.md Device key "States")
+- [X] T072 [US2] Write Linux patch `bsp/patches/linux/0001-tee-optee-fail-requests-when-no-supplicant-is-runnin.patch` so a request fails instead of waiting without tee-supplicant, with `bsp/scripts/b4.exp` and a first `bsp/scripts/test_b4.sh` check (decision in `docs/design/keyvault-ta.md`)
+- [ ] T070 [US2] Add a supplicant-down check to `bsp/scripts/test_b4.sh`: stop tee-supplicant, `keyvault sign` exits 5 within 10 s (spec edge case "Linux helper not running"; extends the xtest check from T072)
 - [ ] T029 [US2] Add a `data-img` target in `bsp/Makefile` creating `bsp/out/bin/data.img` (ext4, 64 MiB, `mke2fs`) and add the virtio-blk drive to `QEMU_FLAGS` (research R-08); enable `VIRTIO_BLK`, `VIRTIO_MMIO`, `EXT4_FS` in `bsp/configs/linux.config` if not already in arm64 defconfig
 - [ ] T030 [US2] Change `bsp/br-ext/package/optee-client-lab/S30optee` to mount `/dev/vda` on `/var/lib/tee` before starting tee-supplicant, failing clearly if the disk is missing (spec edge case: storage unavailable)
 - [ ] T031 [US2] Write OP-TEE patch `bsp/patches/optee_os/0001-plat-vexpress-qemu-device-unique-HUK.patch`: implement `tee_otp_get_hw_unique_key()` from `CFG_SKV_DEVICE_SECRET` for `vexpress-qemu_armv8a`, build error if unset (data-model.md Device secret, Stored key data)
@@ -178,8 +179,8 @@ US3 = B5, US4 = B3, US5 = B6.
 - [ ] T050 [US4] Write TF-A patch `bsp/patches/tf-a/0001-plat-qemu-add-SiP-platform-service.patch`: `DECLARE_RT_SVC` handler in `plat/qemu/common/qemu_sip_svc.c` implementing the functions in `contracts/sip-smc-abi.md` and the `SMC_UNK` default, version values from build defines (data-model.md Platform service.Function ID, Platform service.Result, Platform service.Unknown ID)
 - [ ] T051 [US4] Pass `SKV_VER_MAJOR/MINOR/PATCH` to TF-A in `bsp/Makefile` and explain the flags
 - [ ] T052 [US4] Write TF-A patch `bsp/patches/tf-a/0002-plat-qemu-describe-SiP-service-in-DT.patch` adding the `firmware/skv-platform` node in the BL2 DT fix-up, guarded by a build option for the negative test
-- [ ] T053 [P] [US4] Write Linux patch `bsp/patches/linux/0001-dt-bindings-vendor-prefixes-add-skv.patch` and `0002-dt-bindings-firmware-add-skv-platform-services.patch` (YAML binding per `contracts/sip-smc-abi.md`)
-- [ ] T054 [US4] Write Linux patch `bsp/patches/linux/0003-firmware-add-SKV-platform-services-driver.patch`: platform driver matching `skv,platform-services`, checks revision major == 1, sysfs attributes, debugfs `raw_call` limited to the SiP range, Kconfig `SKV_PLATFORM` (data-model.md Platform service.Result)
+- [ ] T053 [P] [US4] Write Linux patch `bsp/patches/linux/0002-dt-bindings-vendor-prefixes-add-skv.patch` and `0003-dt-bindings-firmware-add-skv-platform-services.patch` (YAML binding per `contracts/sip-smc-abi.md`)
+- [ ] T054 [US4] Write Linux patch `bsp/patches/linux/0004-firmware-add-SKV-platform-services-driver.patch`: platform driver matching `skv,platform-services`, checks revision major == 1, sysfs attributes, debugfs `raw_call` limited to the SiP range, Kconfig `SKV_PLATFORM` (data-model.md Platform service.Result)
 - [ ] T055 [US4] Enable `CONFIG_SKV_PLATFORM=y` and `CONFIG_DEBUG_FS=y` in `bsp/configs/linux.config`
 - [ ] T056 [US4] Run `./bsp/dock make -C bsp checkpatch test`; fix until patches are checkpatch-clean and `test_b3.sh` plus B1 pass
 

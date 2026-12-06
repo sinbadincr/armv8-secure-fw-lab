@@ -16,7 +16,7 @@ enum kv_status {
 	KV_ERR_INTEGRITY = -2,   /* stored key altered or bound to another device */
 	KV_ERR_STORAGE = -3,     /* secure storage unavailable or full */
 	KV_ERR_BUSY = -4,        /* TEE busy; retry */
-	KV_ERR_TEE = -5,         /* TEE not reachable (driver/supplicant missing) */
+	KV_ERR_TEE = -5,         /* TEE not reachable */
 	KV_ERR_ARG = -6,         /* invalid argument or buffer too small */
 	KV_ERR_VERSION = -7,     /* TA interface major version not supported */
 	KV_ERR_INTERNAL = -8,
@@ -48,7 +48,12 @@ const char *kv_strerror(int status);
   goes to the TA).
 - Every TEE error maps to one `kv_status` (table in `docs/KEYVAULT_API.md`); no function
   returns raw `TEEC_Result`.
-- `kv_open` fails with `KV_ERR_VERSION` if the TA reports a different major version.
+- `kv_open` fails with `KV_ERR_VERSION` if the TA reports a different major version, and
+  with the mapped storage error if the TA cannot read the key state.
+- `KV_ERR_INTEGRITY` (from `TEE_ERROR_CORRUPT_OBJECT`) is reported
+  once: the corrupt data is then gone and later calls return `KV_ERR_NO_KEY`. A caller
+  must report or log the integrity error when it gets it, because a later `KV_ERR_NO_KEY`
+  looks the same as on a new device.
 - No function returns, logs, or stores private key material (it never reaches this library).
 
 ## Versioning

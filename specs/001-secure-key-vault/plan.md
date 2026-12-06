@@ -116,7 +116,8 @@ bsp/
 ├── patches/
 │   ├── tf-a/                   # SiP service, DT node in BL2, NV counters in flash
 │   ├── optee_os/               # per-device HUK for vexpress-qemu_armv8a
-│   └── linux/                  # SKV platform driver and its DT binding
+│   └── linux/                  # SKV platform driver and its DT binding; OP-TEE driver
+│                               #   fails requests without tee-supplicant
 ├── keyvault/
 │   ├── ta/                     # Key Vault TA (built against the TA dev kit)
 │   ├── lib/                    # libkeyvault (libteec, SHA-256, DER encoding)

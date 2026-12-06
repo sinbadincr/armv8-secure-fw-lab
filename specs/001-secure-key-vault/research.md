@@ -76,11 +76,22 @@ into a code comment or design note. A fact that turns out wrong reopens its deci
   key exported as uncompressed point (65 bytes). No command returns `TEE_ATTR_ECC_PRIVATE_VALUE`.
 - **Rationale**: GP Internal Core API is the portable way; atomic create covers the
   power-loss edge case; digest input removes any data-size limit in the TA.
-- **Verify**: algorithm/curve constant names in OP-TEE `4.11.0` `lib/libutee/include/
-  tee_api_defines.h` (GP 1.3 naming `TEE_ALG_ECDSA_SHA256` vs older `TEE_ALG_ECDSA_P256`);
-  that persistent object creation is atomic in REE FS (`core/tee/tee_ree_fs.c` dirf update).
+- **Verified** (OP-TEE 4.11.0 source, details in `docs/design/keyvault-ta.md`):
+  `TEE_ALG_ECDSA_SHA256` is the current name (`TEE_ALG_ECDSA_P256` is a deprecated alias);
+  `TEE_ECC_CURVE_NIST_P256` exists; REE FS persistent object creation is atomic through the
+  `dirf.db` commit.
+- **Found while verifying**: X and Y can be returned shorter than 32 bytes (TA pads them);
+  OP-TEE deletes corrupt objects and a corrupt `dirf.db`, so an integrity error is reported
+  once and the key is then absent. Decision: keep this upstream behaviour; data-model.md and
+  the contracts describe it.
 - **Alternatives**: OP-TEE PKCS#11 TA (rejected for MVP, see design note in B4: general
   token, larger attack surface, more client code); RSA-2048 (larger, slower keygen).
+
+**Corrected while writing the API document (T013)**: OP-TEE panics the TA on
+unexpected storage errors, including `TEE_ERROR_SECURITY`. Upstream Linux also
+makes a request wait while `tee-supplicant` is not running; we patch the driver so
+that it fails (`bsp/patches/linux/`). Sources and the decision are in
+`docs/design/keyvault-ta.md`.
 
 ## R-07 Client library and CLI
 
@@ -89,8 +100,9 @@ into a code comment or design note. A fact that turns out wrong reopens its deci
   the public point to DER/PEM `SubjectPublicKeyInfo`. The `keyvault` CLI wraps it. No OpenSSL
   dependency on the target.
 - **Rationale**: small, auditable, one dependency; host verification still uses OpenSSL.
-- **Verify**: DER layout of `SubjectPublicKeyInfo` for id-ecPublicKey + prime256v1
-  (RFC 5480) and `ECDSA-Sig-Value` (RFC 3279), checked by round-tripping with host `openssl`.
+- **Verified** (details in `docs/design/keyvault-ta.md`): `SubjectPublicKeyInfo` for
+  id-ecPublicKey + prime256v1 (RFC 5480) is 91 bytes; `ECDSA-Sig-Value` (RFC 3279) is at most
+  72 bytes and can be shorter than 70. Both match OpenSSL byte for byte.
 - **Alternatives**: link OpenSSL on target (bigger rootfs, more code in the trust path of
   the client).
 

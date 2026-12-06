@@ -61,8 +61,9 @@ dev# keyvault pubkey          # identical PEM (key read back from the data disk)
 ```
 
 Clone test (automated in `test_b4.sh`): copy `data.img` to an instance built with another
-device secret → `keyvault sign` exits 3 (integrity). Flip one byte in a TA storage file →
-exit 3.
+device secret → `keyvault sign` exits 3 (integrity). Alter data that is read from a TA
+storage file → exit 3. In both cases the next `keyvault sign` exits 2: the corrupt data has
+been deleted. Run `sign` as the first `keyvault` command of that boot.
 
 ## B5: secure boot (R5)
 

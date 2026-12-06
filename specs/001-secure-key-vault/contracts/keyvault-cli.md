@@ -25,6 +25,10 @@ Messages go to stderr as `keyvault: <kv_strerror text>`.
 | 6 | I/O error on input/output file |
 | 70 | internal error |
 
+Exit 3 can come from any command that reaches the TA, and only once: the corrupt key data
+is deleted, so the next command behaves as on a device without a key (`sign` and `pubkey`
+exit 2). `provision` then creates a new key with a different public key.
+
 ## Host verification (documented in quickstart)
 
 ```sh
