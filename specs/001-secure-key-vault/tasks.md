@@ -180,7 +180,7 @@ US3 = B5, US4 = B3, US5 = B6.
 - [X] T050 [US4] Write TF-A patch `bsp/patches/tf-a/0001-plat-qemu-add-a-SiP-platform-service.patch`: `DECLARE_RT_SVC` handler in `plat/qemu/common/qemu_sip_svc.c` implementing the functions in `contracts/sip-smc-abi.md` and the `SMC_UNK` default, version values from build defines (data-model.md Platform service.Function ID, Platform service.Result, Platform service.Unknown ID)
 - [X] T051 [US4] Pass `SKV_VER_MAJOR/MINOR/PATCH` to TF-A in `bsp/Makefile` and explain the flags
 - [X] T052 [US4] Write TF-A patch `bsp/patches/tf-a/0002-plat-qemu-describe-the-SiP-service-in-the-device-tre.patch` adding the `firmware/skv-platform` node in the BL2 DT fix-up, guarded by a build option for the negative test
-- [ ] T053 [P] [US4] Write Linux patch `bsp/patches/linux/0002-dt-bindings-vendor-prefixes-add-skv.patch` and `0003-dt-bindings-firmware-add-skv-platform-services.patch` (YAML binding per `contracts/sip-smc-abi.md`)
+- [X] T053 [P] [US4] Write Linux patch `bsp/patches/linux/0002-dt-bindings-vendor-prefixes-add-skv.patch` and `0003-dt-bindings-firmware-add-skv-platform-services.patch` (YAML binding per `contracts/sip-smc-abi.md`)
 - [ ] T054 [US4] Write Linux patch `bsp/patches/linux/0004-firmware-add-SKV-platform-services-driver.patch`: platform driver matching `skv,platform-services`, checks revision major == 1, sysfs attributes, debugfs `raw_call` limited to the SiP range, Kconfig `SKV_PLATFORM` (data-model.md Platform service.Result)
 - [ ] T055 [US4] Enable `CONFIG_SKV_PLATFORM=y` and `CONFIG_DEBUG_FS=y` in `bsp/configs/linux.config`
 - [ ] T056 [US4] Run `./bsp/dock make -C bsp checkpatch test`; fix until patches are checkpatch-clean and `test_b3.sh` plus B1 pass

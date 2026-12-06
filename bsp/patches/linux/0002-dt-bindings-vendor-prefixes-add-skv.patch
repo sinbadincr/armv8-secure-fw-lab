@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mtriSE <mtri0162@gmail.com>
+Date: Sun, 6 Dec 2026 17:46:44 +0700
+Subject: [PATCH] dt-bindings: vendor-prefixes: add skv
+
+Add the vendor prefix "skv" for the Secure Key Vault project, which
+describes the platform services of its firmware to Linux in a device tree
+node.
+
+Signed-off-by: mtriSE <mtri0162@gmail.com>
+---
+ Documentation/devicetree/bindings/vendor-prefixes.yaml | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/vendor-prefixes.yaml b/Documentation/devicetree/bindings/vendor-prefixes.yaml
+index a9cf85fd6fbec..d571fd5a4bbbf 100644
+--- a/Documentation/devicetree/bindings/vendor-prefixes.yaml
++++ b/Documentation/devicetree/bindings/vendor-prefixes.yaml
+@@ -1481,6 +1481,8 @@ patternProperties:
+     description: Sitronix Technology Corporation
+   "^skov,.*":
+     description: SKOV A/S
++  "^skv,.*":
++    description: Secure Key Vault project
+   "^skyworks,.*":
+     description: Skyworks Solutions, Inc.
+   "^smartfiber,.*":
+-- 
+2.43.0
+
