@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: mtriSE <mtri0162@gmail.com>
+Date: Sat, 5 Dec 2026 21:42:38 +0700
+Subject: [PATCH] tee: optee: fail requests when no supplicant is running
+
+A request from user space that needs tee-supplicant, for example to load
+a TA or to access secure storage, waits until a supplicant shows up. If
+none is going to, the caller hangs.
+
+Return TEEC_ERROR_COMMUNICATION at once instead, as is already done for
+in-kernel clients. A client started before the supplicant now gets the
+error too.
+
+Signed-off-by: mtriSE <mtri0162@gmail.com>
+---
+ drivers/tee/optee/supp.c | 17 ++++++++++-------
+ 1 file changed, 10 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/tee/optee/supp.c b/drivers/tee/optee/supp.c
+index 2386bbd38ce7..083f3a18d8ce 100644
+--- a/drivers/tee/optee/supp.c
++++ b/drivers/tee/optee/supp.c
+@@ -91,13 +91,6 @@ u32 optee_supp_thrd_req(struct tee_context *ctx, u32 func, size_t num_params,
+ 	struct optee_supp_req *req;
+ 	u32 ret;
+ 
+-	/*
+-	 * Return in case there is no supplicant available and
+-	 * non-blocking request.
+-	 */
+-	if (!supp->ctx && ctx->supp_nowait)
+-		return TEEC_ERROR_COMMUNICATION;
+-
+ 	req = kzalloc(sizeof(*req), GFP_KERNEL);
+ 	if (!req)
+ 		return TEEC_ERROR_OUT_OF_MEMORY;
+@@ -109,6 +102,16 @@ u32 optee_supp_thrd_req(struct tee_context *ctx, u32 func, size_t num_params,
+ 
+ 	/* Insert the request in the request list */
+ 	mutex_lock(&supp->mutex);
++	/*
++	 * Without a supplicant nothing would answer the request. Checked under
++	 * the mutex so that it cannot be queued after optee_supp_release() has
++	 * aborted the pending ones.
++	 */
++	if (!supp->ctx) {
++		mutex_unlock(&supp->mutex);
++		kfree(req);
++		return TEEC_ERROR_COMMUNICATION;
++	}
+ 	req->id = idr_alloc(&supp->idr, req, 1, 0, GFP_KERNEL);
+ 	if (req->id < 0) {
+ 		mutex_unlock(&supp->mutex);
+-- 
+2.43.0
+
