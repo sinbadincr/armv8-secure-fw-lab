@@ -267,8 +267,13 @@ linux: $(LINUX_OUT)/.config patch-linux
 # Only bl1.bin is in flash (-bios). BL1 and BL2 load the other BL images, and
 # U-Boot loads Image and rootfs.cpio.gz, from QEMU's working directory via
 # semihosting. That is QEMU-only: a real board would read eMMC/SPI flash.
-bin: tf-a buildroot linux
+#
+# TBB=1 (secure boot): there are no separate BL images. Everything TF-A loads
+# comes from the FIP in secure flash, so bin makes flash.bin (see "flash").
+# U-Boot still takes Image and rootfs.cpio.gz from this directory.
+bin: tf-a buildroot linux $(if $(filter 1,$(TBB)),flash)
 	mkdir -p $(BIN)
+ifneq ($(TBB),1)
 	ln -sf $(TFA_OUT)/bl1.bin  $(BIN)/bl1.bin
 	ln -sf $(TFA_OUT)/bl2.bin  $(BIN)/bl2.bin
 	ln -sf $(TFA_OUT)/bl31.bin $(BIN)/bl31.bin
@@ -276,8 +281,30 @@ bin: tf-a buildroot linux
 	ln -sf $(OPTEE_OUT)/core/tee-pager_v2.bin    $(BIN)/bl32_extra1.bin
 	ln -sf $(OPTEE_OUT)/core/tee-pageable_v2.bin $(BIN)/bl32_extra2.bin
 	ln -sf $(UBOOT_OUT)/u-boot.bin $(BIN)/bl33.bin
+endif
 	ln -sf $(LINUX_OUT)/arch/arm64/boot/Image $(BIN)/Image
 	ln -sf $(BR_OUT)/images/rootfs.cpio.gz $(BIN)/rootfs.cpio.gz
+
+# The secure flash image (QEMU pflash unit 0, 64 MiB, the 0xFF of erased NOR):
+#   0x00000000  BL1
+#   0x00040000  the FIP (PLAT_QEMU_FIP_BASE: BL2, BL31, BL32, BL33 and certificates)
+#   last 256 KiB sector: the anti-rollback counters (still erased here; the patch
+#               tf-a/0003 and scripts/provision-device.sh initialize them)
+# Making it again starts the counters from erased, so the "rollback" state of a
+# device is lost: it is a new device.
+FLASH_SIZE  := 67108864
+FIP_OFFSET  := 262144
+FLASH       := $(BIN)/flash.bin
+
+.PHONY: flash
+flash: tf-a
+	mkdir -p $(BIN)
+	@test $$(stat -c %s $(TFA_OUT)/bl1.bin) -le $(FIP_OFFSET) || { echo "BL1 does not fit below the FIP"; exit 1; }
+	@test $$(( $$(stat -c %s $(TFA_OUT)/fip.bin) + $(FIP_OFFSET) )) -le $$(( $(FLASH_SIZE) - 262144 )) || { echo "the FIP runs into the counter sector"; exit 1; }
+	head -c $(FLASH_SIZE) /dev/zero | tr '\000' '\377' >$(FLASH).tmp
+	dd if=$(TFA_OUT)/bl1.bin of=$(FLASH).tmp conv=notrunc status=none
+	dd if=$(TFA_OUT)/fip.bin of=$(FLASH).tmp bs=4096 seek=$$(( $(FIP_OFFSET) / 4096 )) conv=notrunc status=none
+	mv $(FLASH).tmp $(FLASH)
 
 # The second instance of the clone test (test_b4.sh): the same images, except
 # OP-TEE, which has another device secret. It has its own directory, and so
@@ -307,9 +334,18 @@ bin-clone: bin optee-os-clone
 #               Linux), where tee-supplicant keeps secure storage. The file name
 #               is relative because QEMU runs in the bin directory; the test also
 #               boots a second instance from another directory.
+# -bios bl1.bin: BL1 as the boot ROM, the other images by semihosting. With
+#               TBB=1: -drive if=pflash,unit=0 is the secure flash with BL1 at 0
+#               (the CPU starts there) and the FIP behind it; it is secure-only
+#               and writable, for the anti-rollback counters (secure-boot.md).
+ifeq ($(TBB),1)
+QEMU_BOOT := -drive if=pflash,unit=0,format=raw,file=flash.bin
+else
+QEMU_BOOT := -bios bl1.bin
+endif
 QEMU_FLAGS := -M virt,secure=on,virtualization=off,gic-version=3,acpi=off \
 	-cpu cortex-a53 -smp $(SMP) -m 1024 -nographic -nic none \
-	-bios bl1.bin -semihosting-config enable=on,target=native \
+	$(QEMU_BOOT) -semihosting-config enable=on,target=native \
 	-serial mon:stdio -serial file:secure.log \
 	-drive if=none,file=data.img,format=raw,id=data \
 	-device virtio-blk-device,drive=data
