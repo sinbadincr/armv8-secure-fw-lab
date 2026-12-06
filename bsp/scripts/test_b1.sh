@@ -35,7 +35,10 @@ check console "$con" 'Booting Linux on physical CPU'
 check console "$con" 'psci: PSCIv1\.1 detected in firmware'
 check console "$con" 'optee: revision 4\.11'
 check console "$con" 'optee: initialized driver'
-check console "$con" 'Starting tee-supplicant: OK'
+# A kernel message can land between the name and "OK" of an init script line
+# ("Starting tee-supplicant: [ 4.7] hrtimer: ...", then "OK"), so the lines are joined.
+joined=$(tr '\n' ' ' <<<"$con")
+check console "$joined" 'Starting tee-supplicant:.{0,120}OK'
 check console "$con" '^[0-9]+ subtests of which 0 failed'
 check console "$con" '^[0-9]+ test cases of which 0 failed'
 check console "$con" 'reboot: Power down'
