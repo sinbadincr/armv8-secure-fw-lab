@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 /*
  * SHA-256 as in FIPS 180-4, for libkeyvault. Only the digest goes to the TA,
  * so the data never enters the Secure world.

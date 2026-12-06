@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: BSD-3-Clause
 /*
  * libkeyvault: client of the Key Vault TA (contracts/libkeyvault.md). The error
  * mapping is the table in docs/KEYVAULT_API.md.

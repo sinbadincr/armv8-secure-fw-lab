@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 /*
  * Key Vault TA command interface v1 (specs/001-secure-key-vault/contracts/
  * keyvault-ta.md, docs/KEYVAULT_API.md). Shared by the TA and libkeyvault.

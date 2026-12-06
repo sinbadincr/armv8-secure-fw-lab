@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: BSD-3-Clause
 # B1 regression check: the unmodified stack boots through every stage, OP-TEE
 # is found by Linux, the xtest smoke set passes, and poweroff works (PSCI).
 # Run through bsp/Makefile ("make -C bsp test"), which sets BIN and QEMU_FLAGS.

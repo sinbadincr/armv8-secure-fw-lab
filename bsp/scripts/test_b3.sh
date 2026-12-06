@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: BSD-3-Clause
 # B3 checks (platform services, spec User Story 4): the SiP service of BL31 and the
 # Linux driver that uses it (docs/SIP_SMC_ABI.md).
 # - sysfs: abi_version, firmware_version (= bsp/VERSION) and platform_id;

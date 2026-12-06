@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: BSD-3-Clause
 # Start tee-supplicant, the Normal-world helper of OP-TEE.
 #
 # OP-TEE cannot read files or the network by itself: when it needs a TA binary

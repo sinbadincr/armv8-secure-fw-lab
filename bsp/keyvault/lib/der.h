@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 /*
  * DER and PEM encoders for libkeyvault (docs/design/keyvault-ta.md, "Public key
  * and signature encoding"). The TA returns raw bytes; these build what other

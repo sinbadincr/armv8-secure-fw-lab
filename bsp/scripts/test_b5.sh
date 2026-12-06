@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: BSD-3-Clause
 # B5 checks (secure boot, spec User Story 3):
 # - a valid image boots to the shell;
 # - an image with one byte changed in BL2, BL31, BL32 or BL33 does not boot, and

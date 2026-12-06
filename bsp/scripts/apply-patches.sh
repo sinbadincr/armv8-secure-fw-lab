@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: BSD-3-Clause
 #
 # Prepare the source tree of a patched upstream component (research R-02):
 # a git worktree of the pinned submodule commit in bsp/out/src/<component>,

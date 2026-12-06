@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: BSD-3-Clause
 /*
  * Key Vault TA: one ECDSA P-256 device key in secure storage, held in the
  * Secure world (specs/001-secure-key-vault/contracts/keyvault-ta.md,

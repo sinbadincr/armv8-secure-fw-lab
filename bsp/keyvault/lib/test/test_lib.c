@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: BSD-3-Clause
 /*
  * Unit tests for the parts of libkeyvault that need no TEE: SHA-256
  * (lib/sha256.c) and the DER and PEM encoders (lib/der.c). Run on the host, in

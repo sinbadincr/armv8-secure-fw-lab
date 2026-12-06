@@ -1,4 +1,5 @@
 #!/usr/bin/expect -f
+# SPDX-License-Identifier: BSD-3-Clause
 # Cut the power: boot, log in, start "keyvault provision", and kill QEMU
 # DELAY_MS milliseconds later (kill -9, as a power loss: nothing is flushed or
 # unmounted). Everything on the console is logged to $BIN/console.log.

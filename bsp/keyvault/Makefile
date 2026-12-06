@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: BSD-3-Clause
 # Normal-world part of the Key Vault: libkeyvault, the keyvault command and the
 # test helper kv-probe. Built by the Buildroot package (br-ext/package/keyvault),
 # which passes the cross compiler and DESTDIR. The TA has its own makefile (ta/).

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: BSD-3-Clause
 # Build container for Part B (TF-A, OP-TEE, U-Boot, Linux, Buildroot, QEMU).
 #
 # Everything that affects the build output is pinned here: the base image (by

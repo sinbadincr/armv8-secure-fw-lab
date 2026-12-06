@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: BSD-3-Clause
 /*
  * keyvault: command line tool of the Key Vault (contracts/keyvault-cli.md,
  * docs/KEYVAULT_API.md). A thin layer over libkeyvault.

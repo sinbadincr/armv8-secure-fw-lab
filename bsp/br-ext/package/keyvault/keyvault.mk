@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: BSD-3-Clause
 ################################################################################
 #
 # keyvault: Key Vault TA, libkeyvault and the keyvault command (bsp/keyvault/)

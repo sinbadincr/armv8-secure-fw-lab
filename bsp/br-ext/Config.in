@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: BSD-3-Clause
 source "$BR2_EXTERNAL_LAB_PATH/package/optee-client-lab/Config.in"
 source "$BR2_EXTERNAL_LAB_PATH/package/optee-test-lab/Config.in"
 source "$BR2_EXTERNAL_LAB_PATH/package/keyvault/Config.in"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: BSD-3-Clause
 /* SHA-256, FIPS 180-4. Interface: sha256.h. */
 #include <string.h>
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: BSD-3-Clause
 config BR2_PACKAGE_KEYVAULT
 	bool "keyvault (Key Vault TA, libkeyvault, keyvault command)"
 	depends on BR2_PACKAGE_OPTEE_CLIENT_LAB

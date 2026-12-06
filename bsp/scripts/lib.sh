@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: BSD-3-Clause
 # shellcheck shell=bash
 #
 # Helpers shared by the release test scripts (test_b*.sh). A script sets TAG

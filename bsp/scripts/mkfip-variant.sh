@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: BSD-3-Clause
 #
 # Make a FIP like the one of the TBB=1 build, with the certificates changed:
 #

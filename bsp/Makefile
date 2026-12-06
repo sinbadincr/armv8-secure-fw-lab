@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: BSD-3-Clause
 # Part B: build and run the secure stack on QEMU virt.
 #
 #   TF-A BL1 -> BL2 -> BL31 (EL3) -> OP-TEE (BL32, S-EL1) -> U-Boot (BL33) -> Linux

@@ -1,5 +1,5 @@
 #!/bin/bash
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: BSD-3-Clause
 #
 # Assemble the secure flash image of QEMU virt (pflash unit 0, 64 MiB):
 #

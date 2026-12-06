@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: BSD-2-Clause
+# SPDX-License-Identifier: BSD-3-Clause
 # Built with the TA dev kit of the OP-TEE build:
 #   make TA_DEV_KIT_DIR=<export-ta_arm64> CROSS_COMPILE=aarch64-none-linux-gnu- O=<out>
 # The binary is <uuid>.ta, signed with the dev kit's key.

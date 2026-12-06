@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: BSD-3-Clause
 # B4 checks (Key Vault):
 # - signing (spec User Story 1): no key, provision, sign, and verification of
 #   the signatures on the host with openssl;

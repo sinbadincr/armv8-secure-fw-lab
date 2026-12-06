@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: BSD-3-Clause */
 /*
  * libkeyvault C API v1 (specs/001-secure-key-vault/contracts/libkeyvault.md,
  * docs/KEYVAULT_API.md). Talks to the Key Vault TA through libteec. The private
