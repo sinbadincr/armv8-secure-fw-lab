@@ -13,6 +13,10 @@
 CONSOLE_LOG=$BIN/console.log
 SECURE_LOG=$BIN/secure.log
 
+# The data disk (bsp/Makefile, target data-img). A test that uses secure
+# storage starts from an empty one; "make test" replaces what the disk holds.
+DISK=$BIN/data.img
+
 fail=0
 
 # fail MESSAGE: record a failed check and keep going.
@@ -24,6 +28,12 @@ fail() {
 # read_log FILE: the log without carriage returns, empty if it does not exist.
 read_log() {
     tr -d '\r' <"$1" 2>/dev/null
+}
+
+# fresh_disk: an empty ext4 data disk, as the first boot of a new device finds it.
+fresh_disk() {
+    : >"$DISK"
+    mke2fs -q -t ext4 -F "$DISK" 64M || fail "cannot create $DISK"
 }
 
 # check NAME TEXT REGEX: REGEX (extended) must match a line of TEXT.

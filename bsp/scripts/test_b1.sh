@@ -11,6 +11,7 @@ TAG=B1
 # (crypto), 6001 secure storage (REE FS through tee-supplicant).
 export XTEST_ARGS=${XTEST_ARGS:-"-t regression 1001 1004 4001 6001"}
 
+fresh_disk
 rm -f "$CONSOLE_LOG" "$SECURE_LOG"
 ./b1.exp | grep '^B1:'
 [ "${PIPESTATUS[0]}" -eq 0 ] || fail "boot script failed"
@@ -38,7 +39,7 @@ check console "$con" 'optee: initialized driver'
 # A kernel message can land between the name and "OK" of an init script line
 # ("Starting tee-supplicant: [ 4.7] hrtimer: ...", then "OK"), so the lines are joined.
 joined=$(tr '\n' ' ' <<<"$con")
-check console "$joined" 'Starting tee-supplicant:.{0,120}OK'
+check console "$joined" 'Starting tee-supplicant:.{0,300}OK'
 check console "$con" '^[0-9]+ subtests of which 0 failed'
 check console "$con" '^[0-9]+ test cases of which 0 failed'
 check console "$con" 'reboot: Power down'

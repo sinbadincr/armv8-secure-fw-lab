@@ -51,6 +51,8 @@ expect {
     timeout { fail "no shell prompt after login" }
 }
 
+# Kernel messages would land inside the dumped files.
+run {echo 1 >/proc/sys/kernel/printk}
 run {dump() { echo "@@FILE $1"; base64 "$1"; echo @@END; }}
 foreach command $commands {
     if {$command eq "" || [string index $command 0] eq "#"} continue

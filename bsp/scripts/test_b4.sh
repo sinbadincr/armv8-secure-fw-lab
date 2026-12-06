@@ -27,10 +27,9 @@ B4_CMDS=$WORK/commands
 BOOTS=${BOOTS:-2}
 case $BOOTS in '' | *[!0-9]* | 0) BOOTS=2 ;; esac
 
-# The data disk is $BIN/data.img (bsp/Makefile, target data-img). The second
-# instance, with another device secret, runs from $CLONE_BIN: the same files
-# except OP-TEE (bsp/Makefile, target bin-clone).
-DISK=$BIN/data.img
+# The second instance, with another device secret, runs from $CLONE_BIN: the
+# same files except OP-TEE (bsp/Makefile, target bin-clone). The data disk
+# ($DISK) comes from lib.sh.
 
 # Each command prints a marker with its exit status for the checks below.
 cat >"$B4_CMDS" <<'EOF'
@@ -112,12 +111,6 @@ check_signature() {
         fail "$1 verifies over changed data"
     grep -qi 'verification failure' <<<"$out" ||
         fail "$1 over changed data: unexpected openssl error: $out"
-}
-
-# fresh_disk: an empty ext4 data disk, as the first boot of a new device finds it.
-fresh_disk() {
-    : >"$DISK"
-    mke2fs -q -t ext4 -F "$DISK" 64M || fail "cannot create $DISK"
 }
 
 # run_boot NAME COMMANDFILE [DIR]: one boot in DIR (default $BIN) that runs the
@@ -268,27 +261,31 @@ fi
 
 # ---- Tamper: altered storage is refused, then looks like no key ----
 
-# tamper_disk: flip one bit in every block of every object file on the data
-# disk, except the directory file dirf.db. OP-TEE keeps two versions of the
-# headers and blocks, so changing all blocks makes sure that data it reads is
-# changed. The disk must have been shut down cleanly.
+# tamper_disk: flip one bit in every block of the key object's file on the data
+# disk. That is the file created last: before the key, OP-TEE has made its own
+# files (dirf.db and the TA database); altering those would stop every TA from
+# loading, not only ours. OP-TEE keeps two versions of the headers and blocks,
+# so changing all blocks makes sure that data it reads is changed. The disk must
+# have been shut down cleanly.
 tamper_disk() {
     local bs name blk off count=0
 
     bs=$(dumpe2fs -h "$DISK" 2>/dev/null | sed -n 's/^Block size: *//p')
     [ -n "$bs" ] || { fail "tamper: cannot read the block size of $DISK"; return; }
-    # "ls -p": /inode/mode/uid/gid/name/size/ ; regular files have mode 100xxx.
-    for name in $(debugfs -R 'ls -p /' "$DISK" 2>/dev/null |
-        awk -F/ '$3 ~ /^100/ && $6 != "dirf.db" { print $6 }'); do
-        for blk in $(debugfs -R "blocks /$name" "$DISK" 2>/dev/null); do
-            off=$((blk * bs + 100))
-            printf "\\x$(printf '%02x' $((0x$(dd if="$DISK" bs=1 skip=$off \
-                count=1 status=none | od -An -tx1 | tr -d ' ') ^ 1)))" |
-                dd of="$DISK" bs=1 seek=$off conv=notrunc status=none
-            count=$((count + 1))
-        done
+    # "ls -p": /inode/mode/uid/gid/name/size/ ; regular files have mode 100xxx;
+    # the highest inode number is the newest file.
+    name=$(debugfs -R 'ls -p /' "$DISK" 2>/dev/null |
+        awk -F/ '$3 ~ /^100/ && $6 != "dirf.db" { print $2, $6 }' |
+        sort -n | tail -n 1 | cut -d' ' -f2)
+    [ -n "$name" ] || { fail "tamper: no object file on the data disk"; return; }
+    for blk in $(debugfs -R "blocks /$name" "$DISK" 2>/dev/null); do
+        off=$((blk * bs + 100))
+        printf "\\x$(printf '%02x' $((0x$(dd if="$DISK" bs=1 skip=$off \
+            count=1 status=none | od -An -tx1 | tr -d ' ') ^ 1)))" |
+            dd of="$DISK" bs=1 seek=$off conv=notrunc status=none
+        count=$((count + 1))
     done
-    [ "$count" -gt 0 ] || fail "tamper: no object file on the data disk"
+    [ "$count" -gt 0 ] || fail "tamper: object file $name has no blocks"
 }
 
 fresh_disk
@@ -325,4 +322,6 @@ if [ -s "$WORK/orig.pem" ] && [ -s "$WORK/new.pem" ]; then
         fail "the new key has the same public key as the altered one"
 fi
 
+# Leave an empty disk behind, not the altered one.
+fresh_disk
 finish
