@@ -136,7 +136,7 @@ US3 = B5, US4 = B3, US5 = B6.
 
 ### Verification for User Story 3
 
-- [ ] T035 [US3] Verify per research R-09: Mbed TLS version required by TF-A `lts-v2.14` (`docs/getting_started/prerequisites.rst`), how `plat/qemu` builds the ROTPK hash from `ROT_KEY`, `PLAT_QEMU_FIP_BASE`, that pflash unit 0 is secure-only with `secure=on`; record in `docs/design/secure-boot.md`
+- [X] T035 [US3] Verify per research R-09: Mbed TLS version required by TF-A `lts-v2.14` (`docs/getting_started/prerequisites.rst`), how `plat/qemu` builds the ROTPK hash from `ROT_KEY`, `PLAT_QEMU_FIP_BASE`, that pflash unit 0 is secure-only with `secure=on`; record in `docs/design/secure-boot.md`
 - [ ] T036 [US3] Verify per research R-10: current `plat_get_nv_ctr`/`plat_set_nv_ctr` in `plat/qemu/common/qemu_trusted_boot.c`, CFI command set of QEMU `hw/block/pflash_cfi01.c` vs TF-A's CFI driver, when TF-A updates NV counters during authentication; record in `docs/design/nv-counters.md`
 
 ### Tests for User Story 3 ⚠️ (write first, must fail)
@@ -145,7 +145,7 @@ US3 = B5, US4 = B3, US5 = B6.
 
 ### Implementation for User Story 3
 
-- [ ] T038 [US3] Add Mbed TLS as a shallow submodule at `third_party/mbedtls` pinned to the version from T035, and list it in the README component table
+- [ ] T038 [US3] Use the Mbed TLS that TF-A pins as its nested submodule `third_party/trusted-firmware-a/contrib/mbed-tls` (3.6.7, commit `068ff080b369`; no new submodule, T035): set `MBEDTLS_DIR` to that path in `bsp/Makefile`, make clean checkouts and CI initialize it (`git submodule update --init --recursive third_party/trusted-firmware-a`), and list it in the README component table
 - [ ] T039 [P] [US3] Write `bsp/scripts/gen-test-keys.sh` generating ROT, trusted-world, non-trusted-world and content keys into `bsp/out/test-keys/` (refuse to overwrite; never under version control) (data-model.md Firmware image.Keys)
 - [ ] T040 [US3] Add `TBB=1` build mode in `bsp/Makefile`: TF-A with `TRUSTED_BOARD_BOOT=1 GENERATE_COT=1 MBEDTLS_DIR`, key paths, `TFW_NVCTR_VAL`/`NTFW_NVCTR_VAL` from `SKV_SECURITY_VERSION`, each flag explained (data-model.md Firmware image.Certificates, Firmware image.ROTPK, Anti-rollback counter.Source of image value)
 - [ ] T041 [US3] Add a `flash` target in `bsp/Makefile` assembling `bsp/out/bin/flash.bin` (BL1 at 0, FIP at the verified FIP offset, NV counter sector at the end) and switch `QEMU_FLAGS` to `-drive if=pflash,unit=0,format=raw,file=flash.bin` when `TBB=1` (data-model.md Firmware image.Flash image)
