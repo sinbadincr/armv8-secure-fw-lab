@@ -170,8 +170,28 @@ u-boot: $(UBOOT_OUT)/.config
 # QEMU_USE_GIC_DRIVER=QEMU_GICV3: matches gic-version=3.
 # BUILD_STRING:      shown after the version ("v2.14.14(debug):<commit>").
 # "all fip": also build the FIP container (used for Trusted Board Boot in B5).
-TFA_OUT   := $(OUT)/tf-a/qemu/$(if $(filter 1,$(DEBUG)),debug,release)
-TFA_FLAGS := -C $(TFA_SRC) BUILD_BASE=$(OUT)/tf-a \
+#
+# TBB=1: Trusted Board Boot (secure boot, B5). Every image in the FIP gets a
+# certificate and BL1/BL2 check the chain before they run an image. It is built
+# in its own directory (out/tf-a-tbb) so that both kinds of build can exist.
+# TRUSTED_BOARD_BOOT=1:   BL1 and BL2 authenticate what they load (Mbed TLS).
+# GENERATE_COT=1:         "fip" also runs cert_create to make the certificates.
+# Keys:                   cert_create makes a key that is not given (default
+#                         CREATE_KEYS=1); with all of ours given below, the only one
+#                         it makes is the SCP firmware key, for an SCP image QEMU
+#                         does not have. The given keys must exist first: the
+#                         rule below makes them with scripts/gen-test-keys.sh.
+# MBEDTLS_DIR:            the Mbed TLS that TF-A pins (see above).
+# ROT_KEY, *_KEY:         root of trust, trusted and non-trusted world keys, and
+#                         the content keys of BL31, BL32 and BL33. The hash of
+#                         the ROT public key is compiled into BL1 and BL2.
+# TFW_NVCTR_VAL, NTFW_NVCTR_VAL: the security version (bsp/VERSION) written
+#                         into the certificates; the platform refuses lower ones.
+TBB       ?= 0
+TEST_KEYS := $(OUT)/test-keys
+TFA_BUILD := $(OUT)/tf-a$(if $(filter 1,$(TBB)),-tbb)
+TFA_OUT   := $(TFA_BUILD)/qemu/$(if $(filter 1,$(DEBUG)),debug,release)
+TFA_FLAGS := -C $(TFA_SRC) BUILD_BASE=$(TFA_BUILD) \
 	CROSS_COMPILE=$(CROSS_COMPILE) PLAT=qemu DEBUG=$(DEBUG) LOG_LEVEL=40 \
 	SPD=opteed \
 	BL32=$(OPTEE_OUT)/core/tee-header_v2.bin \
@@ -181,8 +201,23 @@ TFA_FLAGS := -C $(TFA_SRC) BUILD_BASE=$(OUT)/tf-a \
 	BL33=$(UBOOT_OUT)/u-boot.bin \
 	QEMU_USE_GIC_DRIVER=QEMU_GICV3 \
 	BUILD_STRING=$(call src_rev,trusted-firmware-a)
+ifeq ($(TBB),1)
+TFA_FLAGS += TRUSTED_BOARD_BOOT=1 GENERATE_COT=1 \
+	MBEDTLS_DIR=$(MBEDTLS_DIR) \
+	ROT_KEY=$(TEST_KEYS)/rot_key.pem \
+	TRUSTED_WORLD_KEY=$(TEST_KEYS)/trusted_world_key.pem \
+	NON_TRUSTED_WORLD_KEY=$(TEST_KEYS)/non_trusted_world_key.pem \
+	BL31_KEY=$(TEST_KEYS)/bl31_key.pem \
+	BL32_KEY=$(TEST_KEYS)/bl32_key.pem \
+	BL33_KEY=$(TEST_KEYS)/bl33_key.pem \
+	TFW_NVCTR_VAL=$(SKV_SECURITY_VERSION) NTFW_NVCTR_VAL=$(SKV_SECURITY_VERSION)
+endif
 
-tf-a: optee-os u-boot patch-tf-a
+# The test keys, made once (scripts/gen-test-keys.sh never replaces them).
+$(TEST_KEYS)/rot_key.pem:
+	./scripts/gen-test-keys.sh --out $(TEST_KEYS)
+
+tf-a: optee-os u-boot patch-tf-a $(if $(filter 1,$(TBB)),$(TEST_KEYS)/rot_key.pem mbedtls-check)
 	$(MAKE) $(TFA_FLAGS) -j$(JOBS) all fip
 
 ################################################################################
