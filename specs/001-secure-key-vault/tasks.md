@@ -122,7 +122,7 @@ US3 = B5, US4 = B3, US5 = B6.
 - [X] T031 [US2] Write OP-TEE patch `bsp/patches/optee_os/0001-plat-vexpress-qemu-device-unique-HUK.patch`: implement `tee_otp_get_hw_unique_key()` from `CFG_SKV_DEVICE_SECRET` for `vexpress-qemu_armv8a`, build error if unset (data-model.md Device secret, Stored key data) Also add a `bin-clone` target in `bsp/Makefile` building a second OP-TEE with another secret (own output directory) and `bsp/out/bin-clone/` holding the same files as `bsp/out/bin/` except `bl32*.bin`; the `test` recipe exports it as `CLONE_BIN` (used by `test_b4.sh`, T028)
 - [X] T032 [US2] Write `bsp/scripts/provision-device.sh` generating 16 random bytes into `bsp/out/provision/device-secret` (refuse to overwrite without `--force`) and creating `data.img`; pass the secret to OP-TEE as `CFG_SKV_DEVICE_SECRET` in `bsp/Makefile` (data-model.md Device secret)
 - [X] T033 [US2] Run `./bsp/dock make -C bsp test`; fix until all `test_b4.sh` persistence, clone and tamper checks pass and B1 still passes
-- [ ] T034 [P] [US2] Write `docs/design/device-binding.md` (HUK stand-in, limitation that the secret is in the BL32 image on the host) and add the matching threat and limitation to `docs/THREAT_MODEL.md`
+- [X] T034 [P] [US2] Write `docs/design/device-binding.md` (HUK stand-in, limitation that the secret is in the BL32 image on the host) and add the matching threat and limitation to `docs/THREAT_MODEL.md`
 
 **Checkpoint**: B4 (R2 + R3) complete; tag-ready after US5 release flow
 

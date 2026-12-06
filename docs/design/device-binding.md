@@ -1,10 +1,13 @@
 # Design note: device binding and persistent storage
 
-Facts that research R-08 and User Story 2 rely on, checked against the pinned
-sources (constitution Principle I): `third_party/optee_os` 4.11.0 (`f54190f22611`),
-`third_party/optee_client` 4.11.0 (`da81fb7b3078`), Linux 6.18.63 with
-`bsp/configs/linux.config`. The design sections (HUK stand-in and its limits) are
-added by task T034 after the implementation.
+Why the Key Vault's stored key belongs to one device, how that is built, and what it
+does not protect against. The first part ("Facts") is what research R-08 and User
+Story 2 rely on, checked against the pinned sources (constitution Principle I):
+`third_party/optee_os` 4.11.0 (`f54190f22611`), `third_party/optee_client` 4.11.0
+(`da81fb7b3078`), Linux 6.18.63 with `bsp/configs/linux.config`. The second part
+("Design") describes what was built.
+
+# Facts
 
 ## 1. Where the storage key comes from
 
@@ -80,3 +83,65 @@ fail with a clear message if `/dev/vda` is missing (T030).
 | `/dev/vda` on QEMU virt | Confirmed by booting |
 | Kernel options for the disk | Already present: no change to `linux.config` in T029 |
 | New: supplicant cannot write a root-owned mount | T030 sets the owner of the mount point |
+
+# Design
+
+## The device secret stands in for fuses
+
+A real device derives its hardware unique key (HUK) from fuses or a secure element.
+QEMU has none, and the default (all zeros) gives every instance the same key. So each
+instance gets a **device secret**: 16 random bytes made by
+`bsp/scripts/provision-device.sh` into `bsp/out/provision/device-secret` (mode 0600,
+in the ignored `out/` directory, never committed).
+
+- `bsp/Makefile` reads the file and gives OP-TEE its 32 hex digits as
+  `CFG_SKV_DEVICE_SECRET`.
+- The OP-TEE patch `bsp/patches/optee_os/0001-*` implements
+  `tee_otp_get_hw_unique_key` for `vexpress-qemu_armv8a` from that value. The build
+  fails when the value is missing, and a `static_assert` checks its length.
+- OP-TEE derives the secure storage key from the HUK (section 1), so storage written
+  by an instance cannot be read by an instance with another secret.
+- `data.img` (`make data-img`, or `provision-device.sh`) is the disk that holds the
+  storage. `S30optee` mounts it on `/var/lib/tee` before it starts `tee-supplicant`,
+  and unmounts it when the supplicant stops.
+
+The script never replaces an existing secret or disk without `--force`: a new secret
+makes the old disk unreadable, and a new disk loses the device key.
+
+## What `make test` checks (`bsp/scripts/test_b4.sh`)
+
+| Check | Result |
+|-------|--------|
+| Reboot | the public key is the same after every boot (`BOOTS`, default 2) |
+| Clone | the disk copied to a second OP-TEE with another secret (`make bin-clone`): `keyvault sign` exits 3, the next one exits 2 |
+| Tamper | the key object file altered on the disk: exit 3, then 2, then `provision` makes a new key with another public key |
+
+On the clone, the error does not come from a TA command. OP-TEE reads its TA
+database from storage before it starts any TA, that read fails, and **opening the
+session** fails with `TEE_ERROR_CORRUPT_OBJECT`. `libkeyvault` reports it as an
+integrity error ([keyvault-ta.md](keyvault-ta.md), "Where the integrity error
+appears").
+
+## Limitations
+
+1. **The secret is in the OP-TEE image on the host.** Measured: the 32 hex digits are
+   in `bsp/out/optee_os/core/tee.elf`, in `tee-pager_v2.bin` (the image QEMU loads)
+   and in `conf.mk`; they are not in `data.img` or the root filesystem. Anyone who
+   can read the build output can derive the storage key of that instance and read its
+   `data.img`. A real device keeps the secret in fuses, where it cannot be read after
+   manufacture.
+2. **The secret is on the `make` command line** while OP-TEE builds, so other users of
+   the build machine can see it in the process list.
+3. **No rollback protection.** An older copy of `data.img` from the same instance
+   decrypts and is accepted (`THREAT_MODEL.md`, T7).
+4. **Cloning needs the secret, not the disk.** A clone with the same secret reads the
+   storage: the binding is to the secret, not to hardware.
+5. **Tamper test scope.** `test_b4.sh` alters the key object file only. Altering
+   `dirf.db` or the TA database files has the same first-error behaviour (any
+   `CORRUPT_OBJECT`) but also removes other TAs' data (keyvault-ta.md).
+
+## Alternatives not taken
+
+- **Secret in a secure-only flash sector** read at boot: closer to fuses, more patch
+  code; a candidate for a later release (research R-08).
+- **RPMB:** out of scope.
