@@ -32,8 +32,21 @@ check() {
 }
 
 # check_no_panic TEXT...: no firmware, OP-TEE or kernel crash in the logs.
+#
+# One "crash" is expected: BL31 powers QEMU off by writing to a GPIO and then
+# calls panic(), because the function must not return (plat/qemu,
+# qemu_system_off; the console says "QEMU System Power off: with GPIO."). QEMU
+# normally exits before that text reaches secure.log, but not every time, so
+# when the power-off message is present, the log from "PANIC in EL3." to its end
+# (register dump and backtrace of qemu_system_off) is not counted.
 check_no_panic() {
-    if grep -qE 'PANIC|Unhandled Exception|Kernel panic' <<<"$(printf '%s\n' "$@")"; then
+    local all text
+    all=$(printf '%s\n' "$@")
+    if grep -q 'QEMU System Power off' <<<"$all"; then
+        all=$(awk '/^PANIC in EL3\./ { skip = 1 } !skip' <<<"$all")
+    fi
+    text=$all
+    if grep -qE 'PANIC|Unhandled Exception|Kernel panic' <<<"$text"; then
         fail "panic in the logs"
     fi
 }
