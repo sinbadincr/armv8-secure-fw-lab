@@ -6,7 +6,10 @@
 #   what the contract lists, and the TA writes only the allowed log lines;
 # - a TEE request made while tee-supplicant is not running fails instead of
 #   hanging (spec edge case "Linux helper not running", bsp/patches/linux/),
-#   and works again once it is back.
+#   and works again once it is back;
+# - persistence and binding (User Story 2): the key survives reboots, storage
+#   copied to an instance with another device secret is refused, and so is
+#   storage that was altered.
 # Run through bsp/Makefile ("make -C bsp test"), which sets BIN and QEMU_FLAGS.
 set -u
 cd "$(dirname "$0")"
@@ -18,7 +21,16 @@ TAG=B4
 WORK=$BIN/b4
 rm -rf "$WORK"
 mkdir -p "$WORK"
-export B4_CMDS=$WORK/commands
+B4_CMDS=$WORK/commands
+
+# Boots in the persistence check (SC-003 asks for 10 at the release gate).
+BOOTS=${BOOTS:-2}
+case $BOOTS in '' | *[!0-9]* | 0) BOOTS=2 ;; esac
+
+# The data disk is $BIN/data.img (bsp/Makefile, target data-img). The second
+# instance, with another device secret, runs from $CLONE_BIN: the same files
+# except OP-TEE (bsp/Makefile, target bin-clone).
+DISK=$BIN/data.img
 
 # Each command prints a marker with its exit status for the checks below.
 cat >"$B4_CMDS" <<'EOF'
@@ -102,11 +114,32 @@ check_signature() {
         fail "$1 over changed data: unexpected openssl error: $out"
 }
 
-rm -f "$CONSOLE_LOG" "$SECURE_LOG"
-./b4.exp | grep '^B4:'
-[ "${PIPESTATUS[0]}" -eq 0 ] || fail "boot script failed"
-con=$(read_log "$CONSOLE_LOG")
-sec=$(read_log "$SECURE_LOG")
+# fresh_disk: an empty ext4 data disk, as the first boot of a new device finds it.
+fresh_disk() {
+    : >"$DISK"
+    mke2fs -q -t ext4 -F "$DISK" 64M || fail "cannot create $DISK"
+}
+
+# run_boot NAME COMMANDFILE [DIR]: one boot in DIR (default $BIN) that runs the
+# commands. Sets $con and $sec to its console and OP-TEE logs, keeps copies in
+# $WORK, and checks that it ended with a clean power-off and without a panic.
+run_boot() {
+    local name=$1 cmds=$2 dir=${3:-$BIN}
+
+    : >"$dir/console.log"
+    : >"$dir/secure.log"
+    B4_CMDS=$cmds BIN=$dir ./b4.exp | grep '^B4:'
+    [ "${PIPESTATUS[0]}" -eq 0 ] || fail "boot $name: boot script failed"
+    con=$(read_log "$dir/console.log")
+    sec=$(read_log "$dir/secure.log")
+    printf '%s\n' "$con" >"$WORK/$name.console.log"
+    printf '%s\n' "$sec" >"$WORK/$name.secure.log"
+    check "console of boot $name" "$con" 'reboot: Power down'
+    check_no_panic "$con" "$sec"
+}
+
+fresh_disk
+run_boot first "$B4_CMDS"
 
 # Exit codes and output: specs/001-secure-key-vault/contracts/keyvault-cli.md.
 check console "$con" '^keyvault: '
@@ -172,7 +205,124 @@ check console "$con" '^SUPP-PID=\.$'
 # xtest exit 1.
 check console "$con" 'SUPP-DOWN rc=1$'
 check console "$con" 'SUPP-UP rc=0$'
-check console "$con" 'reboot: Power down'
 
-check_no_panic "$con" "$sec"
+# ---- Persistence: the same key after every reboot (spec User Story 2) ----
+
+cp "$WORK/pub.pem" "$WORK/original.pem" 2>/dev/null
+
+# persist_cmds N: commands of boot N (N >= 2); file names carry N.
+persist_cmds() {
+    sed "s/@N@/$1/g" <<'EOF'
+cd /tmp
+dd if=/dev/urandom of=data@N@ bs=1024 count=1 2>/dev/null
+keyvault status; echo STATUS-@N@ rc=$?
+keyvault pubkey -o again@N@.pem; echo PUBKEY-@N@ rc=$?
+keyvault sign -i data@N@ -o again@N@.sig; echo SIGN-@N@ rc=$?
+dump data@N@
+dump again@N@.pem
+dump again@N@.sig
+EOF
+}
+
+n=2
+while [ "$n" -le "$BOOTS" ]; do
+    persist_cmds "$n" >"$WORK/commands.$n"
+    run_boot "boot$n" "$WORK/commands.$n"
+    check console "$con" '^key: present$'
+    check console "$con" "^STATUS-$n rc=0\$"
+    check console "$con" "^PUBKEY-$n rc=0\$"
+    check console "$con" "^SIGN-$n rc=0\$"
+    for f in data$n again$n.pem again$n.sig; do
+        fetch "$f"
+    done
+    if [ -s "$WORK/again$n.pem" ] && [ -s "$WORK/original.pem" ]; then
+        cmp -s "$WORK/again$n.pem" "$WORK/original.pem" ||
+            fail "boot $n: the public key is not the one of the first boot"
+    else
+        fail "boot $n: no public key to compare"
+    fi
+    # Signed in this boot, verified with the key exported in the first one.
+    check_signature again$n.sig data$n
+    n=$((n + 1))
+done
+
+# ---- Clone: storage copied to an instance with another device secret ----
+
+cat >"$WORK/commands.clone" <<'EOF'
+cd /tmp
+echo clone > data
+keyvault sign -i data -o clone.sig; echo CLONE-1 rc=$?
+keyvault sign -i data -o clone.sig; echo CLONE-2 rc=$?
+EOF
+if [ -n "${CLONE_BIN:-}" ] && [ -d "$CLONE_BIN" ] && [ -f "$DISK" ]; then
+    cp "$DISK" "$CLONE_BIN/data.img"
+    run_boot clone "$WORK/commands.clone" "$CLONE_BIN"
+    # The first request meets the foreign data: integrity error. OP-TEE deletes
+    # what it found corrupt, so the next one sees no key.
+    check console "$con" '^keyvault: stored key was altered or belongs to another device$'
+    check console "$con" '^CLONE-1 rc=3$'
+    check console "$con" '^CLONE-2 rc=2$'
+else
+    fail "no second instance: CLONE_BIN='${CLONE_BIN:-}' or $DISK is missing"
+fi
+
+# ---- Tamper: altered storage is refused, then looks like no key ----
+
+# tamper_disk: flip one bit in every block of every object file on the data
+# disk, except the directory file dirf.db. OP-TEE keeps two versions of the
+# headers and blocks, so changing all blocks makes sure that data it reads is
+# changed. The disk must have been shut down cleanly.
+tamper_disk() {
+    local bs name blk off count=0
+
+    bs=$(dumpe2fs -h "$DISK" 2>/dev/null | sed -n 's/^Block size: *//p')
+    [ -n "$bs" ] || { fail "tamper: cannot read the block size of $DISK"; return; }
+    # "ls -p": /inode/mode/uid/gid/name/size/ ; regular files have mode 100xxx.
+    for name in $(debugfs -R 'ls -p /' "$DISK" 2>/dev/null |
+        awk -F/ '$3 ~ /^100/ && $6 != "dirf.db" { print $6 }'); do
+        for blk in $(debugfs -R "blocks /$name" "$DISK" 2>/dev/null); do
+            off=$((blk * bs + 100))
+            printf "\\x$(printf '%02x' $((0x$(dd if="$DISK" bs=1 skip=$off \
+                count=1 status=none | od -An -tx1 | tr -d ' ') ^ 1)))" |
+                dd of="$DISK" bs=1 seek=$off conv=notrunc status=none
+            count=$((count + 1))
+        done
+    done
+    [ "$count" -gt 0 ] || fail "tamper: no object file on the data disk"
+}
+
+fresh_disk
+cat >"$WORK/commands.tamper1" <<'EOF'
+cd /tmp
+o=$(keyvault provision); echo TAMPER-PROV-1 rc=$? out=$o.
+keyvault pubkey -o orig.pem; echo TAMPER-PUB-1 rc=$?
+dump orig.pem
+EOF
+run_boot tamper1 "$WORK/commands.tamper1"
+check console "$con" '^TAMPER-PROV-1 rc=0 out=created\.$'
+fetch orig.pem
+
+tamper_disk
+
+cat >"$WORK/commands.tamper2" <<'EOF'
+cd /tmp
+echo tamper > data
+keyvault sign -i data -o t.sig; echo TAMPER-1 rc=$?
+keyvault sign -i data -o t.sig; echo TAMPER-2 rc=$?
+o=$(keyvault provision); echo TAMPER-PROV-2 rc=$? out=$o.
+keyvault pubkey -o new.pem; echo TAMPER-PUB-2 rc=$?
+dump new.pem
+EOF
+run_boot tamper2 "$WORK/commands.tamper2"
+check console "$con" '^keyvault: stored key was altered or belongs to another device$'
+check console "$con" '^TAMPER-1 rc=3$'
+check console "$con" '^TAMPER-2 rc=2$'
+# Nothing recreates the key by itself; an explicit provision makes a new one.
+check console "$con" '^TAMPER-PROV-2 rc=0 out=created\.$'
+fetch new.pem
+if [ -s "$WORK/orig.pem" ] && [ -s "$WORK/new.pem" ]; then
+    cmp -s "$WORK/orig.pem" "$WORK/new.pem" &&
+        fail "the new key has the same public key as the altered one"
+fi
+
 finish
