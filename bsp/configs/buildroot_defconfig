@@ -29,3 +29,4 @@ BR2_TARGET_ROOTFS_CPIO_GZIP=y
 # OP-TEE user space (br-ext/): tee-supplicant, libteec, xtest + test TAs.
 BR2_PACKAGE_OPTEE_CLIENT_LAB=y
 BR2_PACKAGE_OPTEE_TEST_LAB=y
+BR2_PACKAGE_KEYVAULT=y

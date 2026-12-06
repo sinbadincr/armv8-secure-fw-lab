@@ -1,0 +1,8 @@
+config BR2_PACKAGE_KEYVAULT
+	bool "keyvault (Key Vault TA, libkeyvault, keyvault command)"
+	depends on BR2_PACKAGE_OPTEE_CLIENT_LAB
+	help
+	  The device key vault: a Trusted Application that holds an ECDSA
+	  P-256 key in OP-TEE secure storage, the C library libkeyvault.so.1
+	  and the keyvault command, built from bsp/keyvault/. Also installs
+	  kv-probe, a test helper, in /usr/libexec/keyvault/.
