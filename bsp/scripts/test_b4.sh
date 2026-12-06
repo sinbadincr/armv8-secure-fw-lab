@@ -322,6 +322,69 @@ if [ -s "$WORK/orig.pem" ] && [ -s "$WORK/new.pem" ]; then
         fail "the new key has the same public key as the altered one"
 fi
 
+# ---- Power loss while provisioning (data-model.md, Device key "States") ----
+
+# POWER_CUTS runs, each on an empty disk: boot, start "keyvault provision", kill
+# QEMU after a random 0-500 ms, boot again. Each run costs two boots, so the
+# default of 20 takes a long time.
+POWER_CUTS=${POWER_CUTS:-20}
+case $POWER_CUTS in '' | *[!0-9]*) POWER_CUTS=20 ;; esac
+
+cat >"$WORK/commands.cut" <<'EOF'
+cd /tmp
+echo cut > data
+o=$(keyvault status 2>&1); r=$?; echo "ST1 rc=$r $(echo "$o" | head -n 1)"
+o=$(keyvault status 2>&1); r=$?; echo "ST2 rc=$r $(echo "$o" | head -n 1)"
+keyvault sign -i data -o cut.sig; echo SG rc=$?
+EOF
+
+# check_cut RUN: what the boot after the power cut reports. The key is absent or
+# complete. An integrity error may come once from the first command (empty
+# storage file left by the cut, keyvault-ta.md), and then everything after it
+# must see no key.
+check_cut() {
+    local run=$1 st1 st2 sg k1 k2
+
+    st1=$(sed -n 's/^ST1 rc=\([0-9]*\) .*/\1/p' <<<"$con" | head -n 1)
+    st2=$(sed -n 's/^ST2 rc=\([0-9]*\) .*/\1/p' <<<"$con" | head -n 1)
+    sg=$(sed -n 's/^SG rc=\([0-9]*\)$/\1/p' <<<"$con" | head -n 1)
+    k1=$(sed -n 's/^ST1 rc=[0-9]* key: \([a-z]*\)$/\1/p' <<<"$con" | head -n 1)
+    k2=$(sed -n 's/^ST2 rc=[0-9]* key: \([a-z]*\)$/\1/p' <<<"$con" | head -n 1)
+
+    if [ "$st1" = 3 ]; then
+        cut_integrity=$((cut_integrity + 1))
+        [ "$st2" = 0 ] && [ "$k2" = absent ] && [ "$sg" = 2 ] ||
+            fail "power cut $run: integrity error, then not 'absent' and exit 2 (ST2=$st2/$k2, sign=$sg)"
+    elif [ "$st1" = 0 ] && [ "$k1" = present ]; then
+        cut_present=$((cut_present + 1))
+        [ "$st2" = 0 ] && [ "$k2" = present ] && [ "$sg" = 0 ] ||
+            fail "power cut $run: key present, then ST2=$st2/$k2, sign=$sg"
+    elif [ "$st1" = 0 ] && [ "$k1" = absent ]; then
+        cut_absent=$((cut_absent + 1))
+        [ "$st2" = 0 ] && [ "$k2" = absent ] && [ "$sg" = 2 ] ||
+            fail "power cut $run: key absent, then ST2=$st2/$k2, sign=$sg"
+    else
+        fail "power cut $run: first status gave rc=${st1:-none} key=${k1:-none}"
+    fi
+}
+
+cut_present=0
+cut_absent=0
+cut_integrity=0
+run=1
+while [ "$run" -le "$POWER_CUTS" ]; do
+    fresh_disk
+    delay=$((RANDOM % 501))
+    # Odd runs cut a cold TA, even runs a warm one (b4kill.exp).
+    BIN=$BIN DELAY_MS=$delay WARM=$((run % 2 == 0)) ./b4kill.exp | grep '^B4:'
+    [ "${PIPESTATUS[0]}" -eq 0 ] || fail "power cut $run: boot script failed"
+    cp "$BIN/console.log" "$WORK/cut$run.killed.log"
+    run_boot "cut$run" "$WORK/commands.cut"
+    check_cut "$run"
+    run=$((run + 1))
+done
+echo "B4: power cuts: $POWER_CUTS runs, key present $cut_present, absent $cut_absent, integrity error $cut_integrity"
+
 # Leave an empty disk behind, not the altered one.
 fresh_disk
 finish
