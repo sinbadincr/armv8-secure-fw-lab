@@ -117,6 +117,17 @@ Keep the upstream behaviour; `data-model.md` and the contracts describe it.
   changes. With a damaged or foreign `dirf.db`, other TAs' objects in that store
   are lost too.
 
+## Where the integrity error appears
+
+Observed with the clone test (`test_b4.sh`): storage written by an OP-TEE with another
+device secret does not fail in a TA command. OP-TEE reads its TA database from secure
+storage before it starts any TA, and that read fails with `TEE_ERROR_CORRUPT_OBJECT`
+(`0xf0100001`, `ldelf failed with res` in the secure log), so **opening the session**
+fails. The next try works and finds no key, because OP-TEE has deleted the corrupt
+files. `libkeyvault` therefore maps this result of the open to `KV_ERR_INTEGRITY`
+(exit 3), the same as the same result from a command. A change to the key object
+alone shows up in the command instead.
+
 ## Failures the TA cannot report
 
 `TEE_OpenPersistentObject` and `TEE_CreatePersistentObject` call `TEE_Panic` for

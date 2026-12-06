@@ -160,6 +160,7 @@ The meaning of a TEE code depends on the call that returned it.
 | `TEEC_InitializeContext` | any failure | `KV_ERR_TEE` | 5 |
 | open session | `TEEC_ERROR_BUSY` | `KV_ERR_BUSY` | 5 |
 | open session | `TEEC_ERROR_TARGET_DEAD` | `KV_ERR_INTERNAL` | 70 |
+| open session | `TEE_ERROR_CORRUPT_OBJECT` (OP-TEE found its storage altered, or written by another device, before it started the TA) | `KV_ERR_INTEGRITY` | 3 |
 | open session | any other failure, including `TEEC_ERROR_ITEM_NOT_FOUND` (TA not installed) and `TEEC_ERROR_OUT_OF_MEMORY` (`tee-supplicant` not running) | `KV_ERR_TEE` | 5 |
 | invoke | `TEEC_SUCCESS` | `KV_OK`, or `KV_EXISTS` when `PROVISION` returns a = 1 | 0 |
 | invoke | `TEEC_ERROR_ITEM_NOT_FOUND` (trusted application), commands 2 and 3 | `KV_ERR_NO_KEY` | 2 |
@@ -178,8 +179,8 @@ Statuses that do not come from a TEE result:
 | none | wrong command line | 1 |
 | none | input or output file cannot be read or written | 6 |
 
-An integrity error (exit 3) can come from any command that reaches the TA, and only
-once: the next `sign` or `pubkey` exits 2, and `provision` creates a new key with a
+An integrity error (exit 3) can come from any command, at the start of the session or
+from the TA, and only once: the next `sign` or `pubkey` exits 2, and `provision` creates a new key with a
 different public key.
 
 ## Versioning

@@ -34,6 +34,13 @@ static int map_open(TEEC_Result res)
 		return KV_ERR_BUSY;
 	case TEEC_ERROR_TARGET_DEAD:
 		return KV_ERR_INTERNAL;
+	case KV_TEE_ERROR_CORRUPT_OBJECT:
+		/*
+		 * OP-TEE reads its secure storage before it starts the TA. Storage
+		 * that was altered, or written by a device with another secret,
+		 * fails there.
+		 */
+		return KV_ERR_INTEGRITY;
 	default:
 		return KV_ERR_TEE;
 	}
