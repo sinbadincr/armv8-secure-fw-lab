@@ -82,6 +82,39 @@ platform is `PLAT=qemu` (`plat/qemu/qemu/platform.mk`), which has no
 The `qemu_sbsa` handler is a model: a `switch` on the ID, `SMC_RET*` macros, and a
 `default` that returns `SMC_UNK`.
 
+### Device tree: BL2 edits it, Linux sees it (T047)
+
+`plat/qemu/common/qemu_bl2_setup.c`, `update_dt()`: BL2 edits the device tree that QEMU
+placed at `ARM_PRELOADED_DTB_BASE` in place (`dt_add_psci_node`,
+`dt_add_psci_cpu_enable_methods`, then `fdt_pack`), and passes that address to BL33
+(`bl_mem_params->ep_info.args.arg0`, line 435) and to OP-TEE (`arg2`, line 401).
+
+Observed on a boot of the secure boot build:
+
+- The device tree that QEMU makes (`-M virt,secure=on,...,dumpdtb=`, `dtc -I dtb`) has
+  **no** `psci` node and no `firmware` node.
+- In the running Linux, `/proc/device-tree/psci` exists with `compatible`, `method`,
+  `cpu_suspend`, `cpu_off`, `cpu_on`: the properties of `dt_add_psci_node`
+  (`common/fdt_fixup.c`), which also writes the `arm,psci-1.0` compatible QEMU lacks.
+  Linux logs `psci: probing for conduit method from DT` and `PSCIv1.1 detected`.
+
+So a node added by BL2 reaches Linux through U-Boot unchanged, and the same holds for
+a node under `/firmware`.
+
+- OP-TEE adds `/firmware/optee` itself, and creates `/firmware` only when it is missing
+  (`core/arch/arm/kernel/boot.c:639-651`). BL2 runs first, so a `/firmware/skv-platform`
+  node made by BL2 does not get in its way. `/proc/device-tree/firmware` holds `optee`
+  today.
+- Linux makes a platform device for each child of `/firmware`: the device of
+  `/firmware/optee` is `/sys/bus/platform/devices/firmware:optee`, so the one of our node
+  is `/sys/bus/platform/devices/firmware:skv-platform`, the path of the contract.
+- `libfdt` needs free space in the blob for a new node. The PSCI node was added without
+  trouble; whether one more small node fits is shown by the first boot with the node
+  (T052).
+- `debugfs` is not mounted in this system and `CONFIG_DEBUG_FS` is not set in the
+  kernel (`bsp/configs/linux.config`, `bsp/out/linux/.config`): T055 enables it, and the
+  test mounts it (`mount -t debugfs none /sys/kernel/debug`).
+
 ## What this changes in the plan
 
 | Plan item | Result |
@@ -90,3 +123,5 @@ The `qemu_sbsa` handler is a model: a `switch` on the ID, `SMC_RET*` macros, and
 | IDs of the contract | `0x8200FF01`, `0x8200FF03`, `0x82000001`, `0x82000002` are well formed (fast, SMC32, OEN 2) |
 | T050 handler | Compare the full 32-bit ID, so the SMC64 forms fall to `SMC_UNK` |
 | Conflict with another SiP service | None for `PLAT=qemu` |
+| R-04: BL2 edit reaches Linux | Confirmed with `psci`; `/firmware` children become `firmware:<name>` platform devices |
+| Debug file system | Not set today: T055 enables it, `test_b3.sh` mounts it |
