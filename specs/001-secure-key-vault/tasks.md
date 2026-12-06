@@ -207,7 +207,7 @@ US3 = B5, US4 = B3, US5 = B6.
 - [X] T061 [US5] Add a tag-triggered release job in `.github/workflows/release.yml` that checks the tag equals `bsp/VERSION`, builds from a clean checkout, runs `make -C bsp test REPEAT=10 BOOTS=10`, and publishes flash image, `Image`, `rootfs.cpio.gz`, logs and `docs/releases/<tag>.md` (data-model.md Release)
 - [ ] T071 [US5] Enable a required status check for the `part-b` CI job on `master` in the GitHub repository settings (done by the repository owner) and record it in `docs/releases/README.md` (FR-018)
 - [X] T062 [US5] Write `docs/releases/v0.3.0.md` template content (requirements covered, interface versions, known limitations) and a release checklist in `docs/releases/README.md`
-- [ ] T063 [US5] Run `./bsp/dock make -C bsp clean test REPEAT=10 BOOTS=10` locally from a fresh clone and record the result (SC-007, SC-008)
+- [X] T063 [US5] Run `./bsp/dock make -C bsp clean test REPEAT=10 BOOTS=10` locally from a fresh clone and record the result (SC-007, SC-008)
 
 **Checkpoint**: All stories complete; release can be tagged
 
@@ -218,7 +218,7 @@ US3 = B5, US4 = B3, US5 = B6.
 - [X] T064 [P] Update `README.md`: B3–B6 status, new components (Mbed TLS), build/run commands (`provision-device.sh`, `gen-test-keys.sh`, `TBB`), links to `docs/SIP_SMC_ABI.md`, `docs/KEYVAULT_API.md`, `docs/THREAT_MODEL.md`
 - [X] T065 [P] Check every patch for SPDX headers and preserved license headers (Principle III) and every new file under `bsp/keyvault/` for an SPDX line
 - [X] T066 Walk through `specs/001-secure-key-vault/quickstart.md` by hand on a clean build and fix any step that differs (SC-005: provision and first signature within 5 minutes)
-- [ ] T067 Update the traceability table in `specs/001-secure-key-vault/plan.md` with the final test names and confirm every requirement R1–R6 maps to a passing test (SC-009)
+- [X] T067 Update the traceability table in `specs/001-secure-key-vault/plan.md` with the final test names and confirm every requirement R1–R6 maps to a passing test (SC-009)
 
 ---
 
