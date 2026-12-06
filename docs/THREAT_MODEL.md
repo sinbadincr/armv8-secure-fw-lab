@@ -1,7 +1,7 @@
 # Threat model
 
 Scope: the Key Vault signing path as built in release B4 (Part B). Parts that later
-releases add (secure boot in B5) are marked **planned**
+releases add (the TA signing key, T4) are marked **planned**
 and are not counted as mitigations yet. Facts about OP-TEE come from reading its
 source at tag 4.11.0 ([design/keyvault-ta.md](design/keyvault-ta.md)); items marked
 *tested* have an automatic check, the others are from the source only.
@@ -45,7 +45,11 @@ and was not assessed for them), and the host running QEMU.
 | T9 | Stop the service | A | Not prevented: root can stop `tee-supplicant`, fill the disk, or delete storage. With the supplicant stopped, requests fail at once with `KV_ERR_TEE` instead of hanging (our Linux patch; *tested*). A TA crash (unexpected storage failure) is reported as `KV_ERR_INTERNAL` | Availability is not a goal |
 | T10 | Malformed or oversized requests | A | The TA checks parameter types and sizes before use and copies inputs into its own memory. *Tested*: export sweep and the size cases of `kv-probe` | None known |
 | T11 | Concurrent requests corrupt state | A | The TA is single instance and serializes commands. *Tested*: four parallel signatures all verify (T068) | None known |
-| T12 | Modified firmware reads the key | C | **Planned (B5):** verified boot chain from a vendor root key, version check against rollback | Until B5, no boot stage is authenticated |
+| T12 | Modified or foreign firmware reads the key | C | Authenticated boot chain: BL1 holds the hash of the root key and checks BL2; BL2 checks BL31, OP-TEE and U-Boot against certificates (`TBB=1`, [design/secure-boot.md](design/secure-boot.md)). *Tested* (`test_b5.sh`): one byte changed in each of BL2, BL31, BL32, BL33, and a FIP signed by another root key, do not boot, and the message names the stage and the image | The root of trust is the content of `flash.bin`: whoever can write that file replaces BL1 and the hash (T13). The test keys are on the build host (T16). Without `TBB=1`, nothing is checked |
+| T13 | Replace BL1 or the root key hash | A, B | None on QEMU. BL1 is in secure flash, which Linux cannot reach (`info mtree`); a real device has BL1 in mask ROM | Anyone with write access to `flash.bin` on the host |
+| T14 | Boot a changed kernel or root filesystem | C | None: the chain ends at BL33. U-Boot loads `Image` and `rootfs.cpio.gz` from the host directory by semihosting without a check | A changed kernel boots; root there is attacker A of this model. A signed FIT image would close it |
+| T15 | Install older, validly signed firmware | C | Anti-rollback counters in secure flash, raised after an image of a higher security version boots ([design/nv-counters.md](design/nv-counters.md)). *Tested*: version N is refused after N+1, with the message `rollback` | The counters are in `flash.bin`: an older copy of the file, or of its last sector, brings the old state back (as T7 for the key storage) |
+| T16 | Sign firmware with the test keys | B | None: the keys are files in `bsp/out/test-keys/`, mode 0600, outside the repository | Whoever reads them can sign firmware that boots. A product keeps the root key in an HSM, and its public hash in fuses |
 
 ## What a verifier must know
 
@@ -60,4 +64,4 @@ and was not assessed for them), and the host running QEMU.
 |---------|--------|
 | B4, this document | T1-T3, T9-T11 in place; T4-T8 open, with their mitigations named |
 | B4 User Story 2 | per-device secret: T5 is mitigated for storage taken to another instance and open for whoever holds the image; T6 is tested |
-| B5 | secure boot (T12); TA signing key handling (T4) |
+| B5 | secure boot and counters (T12, T15 in place; T13, T14, T16 open and named); TA signing key handling (T4) |

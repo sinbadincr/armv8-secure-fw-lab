@@ -1,9 +1,12 @@
 # Design note: secure boot (Trusted Board Boot) on QEMU virt
 
-Facts that research R-09 and User Story 3 rely on, checked against
-`third_party/trusted-firmware-a` at `b3367b5` (`lts-v2.14.14`) and against QEMU in
-the build container (constitution Principle I). The design sections are added
-with the implementation.
+Why the boot chain of this project is authenticated, how it is built, and where it
+ends. The first part ("Facts") is what research R-09 and User Story 3 rely on, checked
+against `third_party/trusted-firmware-a` at `b3367b5` (`lts-v2.14.14`) and against
+QEMU in the build container (constitution Principle I). The second part ("Design")
+describes what was built and tested (`bsp/scripts/test_b5.sh`).
+
+# Facts
 
 ## 1. Which Mbed TLS
 
@@ -81,3 +84,63 @@ rollback counters on unit 0 cannot be written by Linux. (The flash size matches
 | R-09: ROTPK hash from `ROT_KEY` | Confirmed: SHA-256 of the DER public key, compiled into BL1 and BL2; `ROT_KEY` can be given |
 | FIP offset | 0x40000 in flash unit 0; BL1 must fit below it |
 | pflash unit 0 secure only | Confirmed with `info mtree` |
+
+# Design
+
+## The chain
+
+```text
+flash.bin (pflash unit 0, secure only)
+  BL1 at 0 ---- has the SHA-256 of the root public key (ROTPK)
+     | checks: trusted key certificate (signed by the root key), BL2 certificate
+  BL2 (FIP)
+     | checks: BL31, BL32 (+extras) and BL33 certificates, then each image hash
+  BL31, BL32 (OP-TEE), BL33 (U-Boot)
+  -------------------------------------------------------------- end of the chain
+  Linux Image and root filesystem (loaded by U-Boot, not verified)
+```
+
+- Build: `make -C bsp TBB=1` (flags and their reasons are in `bsp/Makefile`);
+  `TRUSTED_BOARD_BOOT=1 GENERATE_COT=1`, the keys of `scripts/gen-test-keys.sh`, the
+  Mbed TLS pinned by TF-A. The result is `flash.bin` (`scripts/mkflash.sh`: BL1 at 0,
+  the FIP at 0x40000, the counter sector last) and QEMU boots it with
+  `-drive if=pflash,unit=0`.
+- Every certificate carries the security version of `bsp/VERSION`
+  (`TFW_NVCTR_VAL`, `NTFW_NVCTR_VAL`); the platform refuses lower ones
+  ([nv-counters.md](nv-counters.md)).
+- Upstream only prints `Failed to load image id N (-80)` when this fails. The patch
+  `bsp/patches/tf-a/0004-*` adds the stage, the image and the reason (FR-016):
+
+  | Case | Message (from the test logs) |
+  |------|-----------------------------|
+  | image changed | `BL2: BL31 authentication failed`, after `BL31 (image id 3) failed the check of the chain of trust` |
+  | BL2 changed, or certificates signed by another root key | `BL1: BL2 authentication failed` |
+  | older security version | `BL1: rollback: security version 1 is lower than the platform's 2`, then the lines above |
+
+## What `make test` checks (`test_b5.sh`)
+
+| Check | Result |
+|-------|--------|
+| valid flash | boots to the shell, powers off |
+| one byte changed in BL2, BL31, BL32 or BL33 | no Linux; the message above for that image and stage |
+| FIP signed with another root key | refused by BL1 |
+| version N+1 booted, then version N with the counters left behind | refused with "rollback"; version N on a flash with counters at 0 still boots |
+
+`make TBB=1 test` also runs B1 and B4 on the secure boot build; the clone of the
+device binding test gets a FIP of its own because the certificate of OP-TEE holds the
+hash of its image.
+
+## Limitations
+
+1. **The chain ends at BL33.** U-Boot loads the Linux image and the root filesystem
+   from the host directory by semihosting and does not check them. A changed kernel
+   boots. Verifying them (a signed FIT image) is outside this release.
+2. **The root of trust is writable flash.** On QEMU, BL1 and its ROTPK hash are in
+   pflash unit 0, which the Secure world can write (the counters need that). Real
+   hardware has BL1 in mask ROM. Anyone who can write `flash.bin` on the host can
+   replace BL1 and the hash.
+3. **The test keys are on the build host** (`bsp/out/test-keys/`, mode 0600). Whoever
+   reads them can sign firmware that boots. A product keeps the root key in an HSM.
+4. **No measured boot, no encryption of the images.**
+5. **Linux cannot touch the flash:** it is secure only (section 4 of the facts), so
+   root on Linux cannot change BL1, the FIP or the counters.

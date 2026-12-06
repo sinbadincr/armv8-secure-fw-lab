@@ -153,7 +153,7 @@ US3 = B5, US4 = B3, US5 = B6.
 - [X] T073 [US3] Write TF-A patch `bsp/patches/tf-a/0004-auth-report-authentication-and-rollback-failures.patch`: on a failed authentication BL1 and BL2 print `ERROR:   <stage>: <image> authentication failed` (stage BL1 or BL2, image BL2/BL31/BL32/BL33 as in the FIP) and on a counter below the platform's `ERROR:   <stage>: <image> rejected: security version <cert> is lower than <platform> (rollback)`; upstream only prints `Failed to load image id N (-80)`, which names neither the image nor the reason (FR-016; messages are what `test_b5.sh` matches)
 - [X] T043 [US3] Extend `bsp/scripts/provision-device.sh` to initialize the NV counter sector in `flash.bin` to 0
 - [X] T044 [US3] Add a `b5-images` target in `bsp/Makefile` building into `bsp/out/b5/` the flash images `test_b5.sh` needs (`flash.bin` version N, `flash-next.bin` version N+1, `flash-foreign.bin` signed with another root key), export `B5_DIR`, `FIPTOOL` and `TBB` from the `test` recipe, and make `test` depend on it with `TBB=1`; run `./bsp/dock make -C bsp TBB=1 test` and fix until B1, B4 and B5 checks pass with TBB enabled
-- [ ] T045 [P] [US3] Finish `docs/design/secure-boot.md` and `docs/design/nv-counters.md`; document the NV counter maximum behavior in `docs/design/nv-counters.md`; add secure boot threats and the "chain ends at BL33, kernel not verified" limitation to `docs/THREAT_MODEL.md`
+- [X] T045 [P] [US3] Finish `docs/design/secure-boot.md` and `docs/design/nv-counters.md`; document the NV counter maximum behavior in `docs/design/nv-counters.md`; add secure boot threats and the "chain ends at BL33, kernel not verified" limitation to `docs/THREAT_MODEL.md`
 
 **Checkpoint**: B5 complete; TBB becomes the default build in US5
 

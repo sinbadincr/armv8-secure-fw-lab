@@ -4,7 +4,7 @@ Facts that research R-10 and User Story 3 rely on, checked against
 `third_party/trusted-firmware-a` at `b3367b5` (`lts-v2.14.14`), the QEMU of the build
 container (10.0.13, Debian) and QEMU's `hw/block/pflash_cfi01.c` at tag v10.0.0
 (read from its public source; QEMU is not in this repository). Constitution
-Principle I. Design sections come with the implementation.
+Principle I. The design sections are after the facts.
 
 ## 1. What the QEMU platform does today
 
@@ -94,3 +94,61 @@ the same addresses twice is not an option; the flash must be split into two regi
 | T042 patch | Also changes the BL1 and BL2 memory maps (device, read-write, last sector) |
 | `TFW_NVCTR_VAL`, `NTFW_NVCTR_VAL` | Set from `bsp/VERSION` (default 0 in TF-A) |
 | Update in a power loss | A sector erase and program is not atomic: store the value twice (two copies with a check value) so that one copy is always valid |
+
+# Design
+
+Patch `bsp/patches/tf-a/0003-plat-qemu-keep-the-NV-counters-in-secure-flash.patch`
+(`plat/qemu/common/qemu_nv_ctr.c`).
+
+## Storage
+
+The last 256 KiB sector of flash 0 (`0x03FC0000`) is a log of 16-byte entries that is
+only appended to:
+
+| Word | Content |
+|------|---------|
+| 0 | magic `0x4e564354` ("NVCT") |
+| 1 | trusted firmware counter |
+| 2 | non-trusted firmware counter |
+| 3 | commit word: `(magic ^ word1 ^ word2 ^ 0x5cc5a55a) & 0x7fffffff` |
+
+The current values are those of the last entry whose commit word is right. The
+commit word is written last and always has its top bit clear, so it is never the
+`0xFFFFFFFF` of erased flash: an update cut short by a power loss leaves an entry that
+is not valid, and the previous one still counts. Programming only clears bits, so
+adding an entry needs no erase. An erased sector reads as both counters at 0, which is
+the state of a new device (`scripts/provision-device.sh --counters` returns to it).
+
+Measured on a boot with security version 1: the sector held two entries,
+`(1, 0)` and `(1, 1)`, one per counter raised, and the rest erased.
+
+## Rules
+
+- `plat_get_nv_ctr` reads the log; the cookie (the OID of the extension) selects the
+  trusted or the non-trusted counter.
+- `plat_set_nv_ctr` **in BL2 only** appends an entry. It refuses a value below the
+  current one and does nothing for an equal one: **monotonic**. BL1 runs from this
+  flash, which cannot be read as code while a program command is active, so BL1 only
+  reads; BL2 authenticates the same certificates again and stores the value.
+- The trusted counter is raised only by a certificate signed with the root key
+  (`plat/common/tbbr/plat_tbbr.c`, upstream).
+- The flash sector is mapped device memory, read-write, in BL1 and BL2; the rest of
+  flash 0 stays read-only (section 4 of the facts).
+
+## Limits
+
+- **Maximum.** A counter is 32 bits, so the highest security version is 4294967295.
+  A certificate with a value above it cannot be made for this platform
+  (`cert_create` takes a 32-bit number, and a larger ASN.1 integer is read with its
+  top bits lost). Once the counter is at the maximum, only images with that same
+  value are accepted and no newer image can be: the platform cannot be rolled forward
+  any more. `SECURITY_VERSION` in `bsp/VERSION` is a small number that is raised by
+  hand, so this is not reached in practice.
+- **Capacity.** 16384 entries. When the log is full the sector is erased and the
+  entry is written first; a power loss in that erase loses both counters. At two
+  entries per release this is thousands of releases away.
+- **Rollback of the whole flash.** The counters are in `flash.bin`. Whoever can write
+  that file can put an older copy of the counter sector back, or a whole older flash
+  image with older counters. The counters protect against an older firmware being
+  installed on a device whose flash they keep, not against a copy of the flash
+  (`THREAT_MODEL.md`).
