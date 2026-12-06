@@ -200,9 +200,12 @@ Opening the session (loading the TA) costs 0.12-0.37 s, `GET_INFO` and
 so the build flag matters. The Makefile therefore builds OP-TEE optimized
 (`OPTEE_DEBUG=0`) while TF-A keeps `DEBUG=1`, which B1 checks for.
 
-The TA also sets `TA_FLAG_INSTANCE_KEEP_ALIVE`, so only the first request after
-boot loads it. The TA holds no key between commands; each command opens the stored
-key and closes it again.
+The TA is not kept alive (`TA_FLAG_INSTANCE_KEEP_ALIVE` was tried and removed):
+every `keyvault` run loads it again. With a kept-alive TA the session would open
+without `tee-supplicant`, and the first storage access would then fail inside the TA,
+which OP-TEE ends with a panic: `keyvault` exited 70 (internal error) after 0.04 s
+instead of 5 (`test_b4.sh`, "supplicant down"). Without it, the load needs the
+supplicant and the failure comes at once, when the session is opened.
 
 The emulator's speed varies from run to run (the same command took 0.6 s and
 1.06 s). `test_b4.sh` therefore takes the fastest of three signatures and fails

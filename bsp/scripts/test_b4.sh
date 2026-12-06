@@ -62,11 +62,16 @@ for i in 1 2 3 4; do dump par$i; dump par$i.sig; done
 # and parameter types against contracts/keyvault-ta.md.
 /usr/libexec/keyvault/kv-probe; echo PROBE rc=$?
 
-# xtest 1004 loads a TA, which OP-TEE can only get through tee-supplicant.
+# Without tee-supplicant, a signature request fails instead of waiting
+# (spec edge case "Linux helper not running"). The rootfs has no timeout(1): a
+# watchdog kills a request still waiting after 10 s (exit 137).
 /etc/init.d/S30optee stop; sleep 1; echo SUPP-PID=$(pidof tee-supplicant).
+t0=$(up); keyvault sign -i data -o down.sig & p=$!; (sleep 10; kill -9 $p) 2>/dev/null & wait $p; echo SUPP-KV rc=$? cs=$(expr $(up) - $t0)
+# xtest 1004 loads a TA, which OP-TEE can only get through tee-supplicant.
 # The rootfs has no timeout(1): a watchdog kills a request still waiting after 10 s.
 xtest -t regression 1004 & p=$!; (sleep 10; kill -9 $p) 2>/dev/null & wait $p; echo SUPP-DOWN rc=$?
 /etc/init.d/S30optee start; sleep 1; xtest -t regression 1004; echo SUPP-UP rc=$?
+keyvault sign -i data -o up.sig; echo SUPP-KV-UP rc=$?
 EOF
 
 # fetch NAME: copy the file dumped as NAME from the console log to $WORK/NAME.
@@ -198,6 +203,11 @@ check console "$con" '^SUPP-PID=\.$'
 # xtest exit 1.
 check console "$con" 'SUPP-DOWN rc=1$'
 check console "$con" 'SUPP-UP rc=0$'
+# keyvault: "TEE not reachable", exit 5, within 10 s (centiseconds below).
+check console "$con" '^SUPP-KV rc=5 cs=[0-9]+$'
+supp_cs=$(sed -n 's/^SUPP-KV rc=[0-9]* cs=\([0-9]*\)$/\1/p' <<<"$con" | head -n 1)
+[ "${supp_cs:-100000}" -lt 1000 ] || fail "keyvault took ${supp_cs:-too long} centiseconds without tee-supplicant (limit 1000)"
+check console "$con" '^SUPP-KV-UP rc=0$'
 
 # ---- Persistence: the same key after every reboot (spec User Story 2) ----
 
