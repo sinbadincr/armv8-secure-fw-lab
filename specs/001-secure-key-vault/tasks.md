@@ -201,7 +201,7 @@ US3 = B5, US4 = B3, US5 = B6.
 
 ### Implementation for User Story 5
 
-- [ ] T058 [US5] Make `TBB=1` the default in `bsp/Makefile` and run `provision-device.sh` and `gen-test-keys.sh` automatically in the `test` target when their outputs are missing
+- [X] T058 [US5] Make `TBB=1` the default in `bsp/Makefile` and run `provision-device.sh` and `gen-test-keys.sh` automatically in the `test` target when their outputs are missing
 - [ ] T059 [US5] Add caching to `.github/workflows/ci.yml` for the Docker image, `bsp/out/dl` (exists), and ccache for TF-A/OP-TEE/Linux; check sizes against the cache limit (research R-12)
 - [ ] T060 [US5] Upload `console.log`, `secure.log`, test summary and images as artifacts in `.github/workflows/ci.yml`
 - [X] T061 [US5] Add a tag-triggered release job in `.github/workflows/release.yml` that checks the tag equals `bsp/VERSION`, builds from a clean checkout, runs `make -C bsp test REPEAT=10 BOOTS=10`, and publishes flash image, `Image`, `rootfs.cpio.gz`, logs and `docs/releases/<tag>.md` (data-model.md Release)

@@ -173,7 +173,7 @@ u-boot: $(UBOOT_OUT)/.config
 #                     (patches/tf-a/0001) returns to Linux.
 # "all fip": also build the FIP container (used for Trusted Board Boot in B5).
 #
-# TBB=1: Trusted Board Boot (secure boot, B5). Every image in the FIP gets a
+# TBB=1 (default): Trusted Board Boot (secure boot, B5). Every image in the FIP gets a
 # certificate and BL1/BL2 check the chain before they run an image. It is built
 # in its own directory (out/tf-a-tbb) so that both kinds of build can exist.
 # TRUSTED_BOARD_BOOT=1:   BL1 and BL2 authenticate what they load (Mbed TLS).
@@ -189,7 +189,8 @@ u-boot: $(UBOOT_OUT)/.config
 #                         the ROT public key is compiled into BL1 and BL2.
 # TFW_NVCTR_VAL, NTFW_NVCTR_VAL: the security version (bsp/VERSION) written
 #                         into the certificates; the platform refuses lower ones.
-TBB       ?= 0
+# Secure boot is the default; TBB=0 builds without it (what B1-B4 were before B5).
+TBB       ?= 1
 TEST_KEYS := $(OUT)/test-keys
 TFA_BUILD := $(OUT)/tf-a$(if $(filter 1,$(TBB)),-tbb)
 TFA_OUT   := $(TFA_BUILD)/qemu/$(if $(filter 1,$(DEBUG)),debug,release)

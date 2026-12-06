@@ -7,7 +7,7 @@
 # - after a firmware with security version N+1 has booted, version N is refused,
 #   and the message says rollback (FR-016).
 #
-# Run through bsp/Makefile ("make -C bsp TBB=1 test"). Besides BIN and QEMU_FLAGS
+# Run through bsp/Makefile ("make -C bsp test"; TBB=1 is the default). Besides BIN and QEMU_FLAGS
 # it needs B5_DIR, with the flash images the Makefile builds (target b5-images):
 #   flash.bin          security version N, signed with the test root key
 #   flash-next.bin     security version N+1, same keys
@@ -19,7 +19,7 @@ cd "$(dirname "$0")"
 
 TAG=B5
 . ./lib.sh
-# Secure boot exists in a TBB build only (until it is the default, spec T058).
+# Secure boot is in the default build (TBB=1); a TBB=0 build has none to test.
 if [ "${TBB:-0}" != 1 ]; then
     echo "B5: SKIP (not a secure boot build: make TBB=1 test)"
     exit 0
