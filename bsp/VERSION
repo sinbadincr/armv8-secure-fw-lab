@@ -2,5 +2,5 @@
 # PRODUCT_VERSION:  MAJOR.MINOR.PATCH, matches the release tag.
 # SECURITY_VERSION: anti-rollback counter value; raise it when a release must
 #                   not be replaced by an older one.
-PRODUCT_VERSION=0.3.0
+PRODUCT_VERSION=0.3.1
 SECURITY_VERSION=1
