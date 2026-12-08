@@ -10,6 +10,7 @@
 # The repository is mounted at the same path as on the host, and the command
 # runs as the host user, so build output is owned by you and paths printed by
 # the tools (and debug info) are valid on the host too.
+# CCACHE_DIR: the compiler cache in bsp/out/home/.ccache, the path CI caches.
 # --network host: QEMU's gdbstub (port 1234) is reachable from a host GDB.
 set -euo pipefail
 
@@ -37,5 +38,6 @@ exec docker run --rm "${tty[@]}" \
     --network host \
     -v "$repo:$repo" -w "$PWD" \
     -u "$(id -u):$(id -g)" -e HOME="$home" \
+    -e CCACHE_DIR="$home/.ccache" \
     -e JOBS="${JOBS:-}" \
     "$image" "${@:-bash}"
