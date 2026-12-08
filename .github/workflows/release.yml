@@ -36,7 +36,7 @@ jobs:
 
       # A clean checkout of the tag, with its submodules and no cache: the release
       # must rebuild from the tag alone (SC-008).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -78,7 +78,7 @@ jobs:
 
       - name: Upload the files as an artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-files
           path: release/

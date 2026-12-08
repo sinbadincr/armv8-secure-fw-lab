@@ -14,7 +14,7 @@ jobs:
     container: debian:trixie-slim
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install tools
         run: |
           apt-get update
@@ -36,7 +36,7 @@ jobs:
                       /opt/hostedtoolcache/CodeQL
           df -h /
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Shallow, like the main checkout. Recursive also fetches the submodules
           # of TF-A, among them the Mbed TLS that secure boot builds against.
@@ -46,14 +46,14 @@ jobs:
       # Measured sizes: build image 2.2 GB (about 1 GB compressed), Buildroot
       # downloads 0.1 GB, ccache at most 2 GB (CCACHE_MAXSIZE in the Dockerfile).
       - name: Cache Buildroot downloads
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: bsp/out/dl
           key: br-dl-${{ hashFiles('bsp/configs/buildroot_defconfig', '.gitmodules') }}
           restore-keys: br-dl-
 
       - name: Cache ccache (TF-A, OP-TEE, U-Boot, Linux)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: bsp/out/home/.ccache
           key: ccache-${{ hashFiles('bsp/docker/Dockerfile', '.gitmodules') }}-${{ github.sha }}
@@ -61,7 +61,7 @@ jobs:
 
       - name: Cache the build image
         id: image-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /tmp/bsp-image.tar
           key: bsp-image-${{ hashFiles('bsp/docker/Dockerfile') }}
@@ -94,7 +94,7 @@ jobs:
 
       - name: Upload logs and images
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: part-b-logs
           path: |
