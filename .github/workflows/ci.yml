@@ -7,9 +7,51 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Decides whether the build jobs run. A change that only touches docs/ or
+  # Markdown files skips them. paths-ignore would not do: part-a and part-b are
+  # required checks, and a workflow that never starts leaves them pending, so
+  # the PR could not merge. A job skipped by its if: counts as passed.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          case "$EVENT" in
+            pull_request) range="$PR_BASE...$PR_HEAD" ;;
+            push) range="$BEFORE..$AFTER" ;;
+            *) range= ;;
+          esac
+          # Build when the range is unknown (manual run, new branch) or git
+          # cannot list it.
+          code=true
+          if [ -n "$range" ] && files=$(git diff --name-only "$range" 2>/dev/null); then
+            echo "$files"
+            if ! grep -qvE '^docs/|\.md$' <<<"$files"; then
+              code=false
+            fi
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   # Part A: bare-metal firmware with the native Debian 13 tools (same distro
   # and QEMU version as the development host), ~2 s of tests.
   part-a:
+    needs: changes
+    # Runs unless changes succeeded and found docs only, so a broken changes
+    # job cannot turn into a skipped, and so passing, required check.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code != 'false') }}
     runs-on: ubuntu-24.04
     container: debian:trixie-slim
     timeout-minutes: 15
@@ -26,6 +68,10 @@ jobs:
 
   # Part B: the full stack, built and tested inside the pinned container.
   part-b:
+    needs: changes
+    # Runs unless changes succeeded and found docs only, so a broken changes
+    # job cannot turn into a skipped, and so passing, required check.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.code != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
