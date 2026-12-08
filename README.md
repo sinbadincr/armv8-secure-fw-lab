@@ -12,12 +12,11 @@ never leaves the Secure world. It runs on QEMU `virt` (Cortex-A53,
 <p align="center">
   <img src="docs/design/diagrams/part-b-architecture.svg" width="860"
        alt="Linux user space and drivers in the Normal world, BL31 at EL3, OP-TEE OS and the Key Vault TA in the Secure world, with the encrypted data disk and the secure flash">
+  <br>
+  <sub><b>Figure 1.</b> Where each Part B piece runs</sub>
 </p>
 
-More diagrams: [one `keyvault sign` call](docs/design/diagrams/part-b-sign-flow.svg),
-[how OP-TEE reads its storage through Linux](docs/design/diagrams/part-b-rpc.svg),
-[device key lifecycle](docs/design/diagrams/part-b-key-lifecycle.svg),
-[secure boot chain](docs/design/diagrams/part-b-secure-boot.svg).
+The other four diagrams are under [Part B](#part-b-secure-key-vault).
 
 <!-- TODO: 60-second demo (asciinema or GIF): keyvault provision, keyvault sign,
      openssl verify OK on the host, then one byte of BL2 changed and the boot
@@ -94,6 +93,34 @@ read the key. The device boots only firmware signed by the vendor.
 The boot chain is TF-A (BL1, BL2, BL31 at EL3), then OP-TEE (BL32, Secure EL1),
 U-Boot (BL33) and Linux (Non-secure EL1). QEMU `virt` (Cortex-A53, `secure=on`)
 stands in for the board.
+
+<p align="center">
+  <img src="docs/design/diagrams/part-b-sign-flow.svg" width="860"
+       alt="Sequence of one keyvault sign call: the CLI sends a SHA-256 digest through the Linux OP-TEE driver and BL31 to OP-TEE OS and the Key Vault TA, OP-TEE loads the stored key, the TA signs, and r and s return the same way to libkeyvault, which encodes them as DER.">
+  <br>
+  <sub><b>Figure 2.</b> One <code>keyvault sign</code> call, end to end</sub>
+</p>
+
+<p align="center">
+  <img src="docs/design/diagrams/part-b-rpc.svg" width="860"
+       alt="Sequence of one OP-TEE file-system RPC: OP-TEE OS returns from the SMC with an RPC code through BL31 to the Linux OP-TEE driver, the driver wakes tee-supplicant, which reads the encrypted file into shared memory, and the driver resumes OP-TEE through BL31, which then checks and decrypts the data with the HUK.">
+  <br>
+  <sub><b>Figure 3.</b> How OP-TEE reads its storage through Linux</sub>
+</p>
+
+<p align="center">
+  <img src="docs/design/diagrams/part-b-key-lifecycle.svg" width="860"
+       alt="Four stages of the device key in plain terms: it is created inside the secure side of the CPU and only its public key leaves; apps get signatures but never the key; it is stored encrypted with a secret unique to the chip; a changed or copied key file fails, is reported once and wiped, and a new key must be provisioned.">
+  <br>
+  <sub><b>Figure 4.</b> Life of the device key</sub>
+</p>
+
+<p align="center">
+  <img src="docs/design/diagrams/part-b-secure-boot.svg" width="860"
+       alt="Flowchart of TF-A Trusted Board Boot in B5: BL1 checks BL2 against the ROTPK hash and the trusted NV counter, BL2 checks BL31, BL32 and BL33 certificates and counters, raises the NV counters, and hands off; any failed check stops the boot.">
+  <br>
+  <sub><b>Figure 5.</b> Secure boot chain of trust</sub>
+</p>
 
 | ID | Requirement |
 |----|-------------|
